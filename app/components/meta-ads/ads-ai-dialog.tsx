@@ -14,6 +14,7 @@ import {
   Typography,
 } from "@mui/material";
 import { metaAdsApi, type AdAccount, type AdSpec } from "~/utils/meta-ads-api";
+import { AdsAdvancedFields } from "./ads-advanced-fields";
 const errorText = (e: unknown) => {
   const x = e as { errors?: Record<string, string[]>; message?: string };
   return (
@@ -41,9 +42,31 @@ export function AdsAiDialog({
     [website, setWebsite] = useState(""),
     [image, setImage] = useState(""),
     [placements, setPlacements] = useState(["facebook"]),
+    [statusPlacement, setStatusPlacement] = useState(false),
+    [statusPolicyConfirmed, setStatusPolicyConfirmed] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [result, setResult] = useState<{ proposal: AdSpec; rationale: string; warnings: string[] } | null>(null);
+  const [advanced, setAdvanced] = useState<Partial<AdSpec>>({});
+  const goalSpec = {
+    accountId: account.id,
+    name: "",
+    destination: destination as AdSpec["destination"],
+    dailyBudget: Math.round(Number(budget) * 100),
+    countries: [],
+    ageMin: 18,
+    ageMax: 65,
+    placements,
+    startAt: null,
+    endAt: "",
+    headline: "",
+    message: "",
+    imageUrl: image,
+    websiteUrl: website,
+    cta: "LEARN_MORE",
+    specialCategories: [],
+    ...advanced,
+  } as AdSpec;
   return (
     <Dialog open onClose={() => !busy && onClose()} maxWidth="sm" fullWidth>
       <Box
@@ -65,9 +88,18 @@ export function AdsAiDialog({
                   .map((v) => v.trim())
                   .filter(Boolean),
                 durationDays: Number(days),
-                placements,
+                placements: statusPlacement ? [...new Set([...placements, "instagram", "whatsapp"])] : placements,
+                ...(statusPlacement
+                  ? {
+                      positions: [
+                        ...new Set([...placements.map((p) => `${p}_feed`), "instagram_story", "whatsapp_status"]),
+                      ],
+                      statusPolicyConfirmed,
+                    }
+                  : {}),
                 websiteUrl: website || null,
                 imageUrl: image || null,
+                ...advanced,
               }),
             );
           } catch (e) {
@@ -95,19 +127,15 @@ export function AdsAiDialog({
                   onChange={(e) => setBrief(e.target.value)}
                   helperText="Include your audience, offer and tone. Do not include customer data or access tokens."
                 />
-                <TextField
-                  select
-                  label="Goal"
-                  value={destination}
-                  onChange={(e) => setDestination(e.target.value)}
-                  slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
-                  sx={{ "& .MuiNativeSelect-select": { pr: "16px" } }}
-                >
-                  <option value="website">Website visits</option>
-                  <option value="whatsapp" disabled={!account.whatsappNumber}>
-                    WhatsApp conversations
-                  </option>
-                </TextField>
+                <AdsAdvancedFields
+                  section="goal"
+                  account={account}
+                  spec={goalSpec}
+                  onChange={(patch) => {
+                    setAdvanced((old) => ({ ...old, ...patch }));
+                    if (patch.destination) setDestination(patch.destination);
+                  }}
+                />
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                   <TextField
                     required
@@ -153,7 +181,31 @@ export function AdsAiDialog({
                     />
                   ))}
                 </Box>
-                {destination === "website" && (
+                <FormControlLabel
+                  label="Include WhatsApp Status alongside Instagram Stories"
+                  control={
+                    <Checkbox
+                      disabled={!account.instagramId}
+                      checked={statusPlacement}
+                      onChange={(_, on) => setStatusPlacement(on)}
+                    />
+                  }
+                />
+                {statusPlacement && (
+                  <>
+                    <Alert severity="info">
+                      Instagram Stories is included with Status. Choose 9:16 media in the editable draft. Meta validates
+                      your account and country eligibility.
+                    </Alert>
+                    <FormControlLabel
+                      label="This offer is outside excluded sensitive and special ad categories."
+                      control={
+                        <Checkbox checked={statusPolicyConfirmed} onChange={(_, on) => setStatusPolicyConfirmed(on)} />
+                      }
+                    />
+                  </>
+                )}
+                {destination !== "whatsapp" && (
                   <TextField
                     required
                     type="url"

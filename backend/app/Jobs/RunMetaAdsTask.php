@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\PaidAdAccount;
 use App\Models\PaidAdCampaign;
+use App\Services\Ads\AdsSpendGuard;
 use App\Services\Ads\MetaAdsService;
 use App\Services\Ads\MetaAdsSync;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -35,6 +36,11 @@ class RunMetaAdsTask implements ShouldBeUnique, ShouldQueue
             if ($campaign) {
                 $service->publish($campaign);
             }
+        } elseif ($this->task === 'guard') {
+            $campaign = PaidAdCampaign::where('company_id', $this->companyId)->find($this->recordId);
+            if ($campaign) {
+                app(AdsSpendGuard::class)->check($campaign);
+            }
         } elseif ($this->task === 'push') {
             $campaign = PaidAdCampaign::where('company_id', $this->companyId)->find($this->recordId);
             if ($campaign) {
@@ -53,6 +59,8 @@ class RunMetaAdsTask implements ShouldBeUnique, ShouldQueue
         $reason = $e instanceof ValidationException ? mb_substr(implode(' ', array_merge(...array_values($e->errors()))), 0, 500) : null;
         if ($this->task === 'publish') {
             PaidAdCampaign::where('company_id', $this->companyId)->whereKey($this->recordId)->update(['state' => 'NEEDS_REVIEW', 'last_error' => ($reason ? $reason.' ' : 'Publishing stopped or timed out. ').'Check Ads Manager before creating another copy.']);
+        } elseif ($this->task === 'guard') {
+            PaidAdCampaign::where('company_id', $this->companyId)->whereKey($this->recordId)->update(['automation->error' => $reason ?: 'Automation could not read or pause delivery. Review this campaign in Meta.']);
         } elseif ($this->task === 'push') {
             PaidAdCampaign::where('company_id', $this->companyId)->whereKey($this->recordId)->update(['sync_state' => 'ERROR', 'sync_error' => $reason ?: 'Push stopped or timed out. Sync from Meta to confirm which fields were applied before retrying.']);
         } else {

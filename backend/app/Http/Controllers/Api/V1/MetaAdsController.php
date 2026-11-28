@@ -9,6 +9,7 @@ use App\Jobs\RunMetaAdsTask;
 use App\Models\ActivityLog;
 use App\Models\PaidAdAccount;
 use App\Models\PaidAdCampaign;
+use App\Services\Ads\AdsConfiguration;
 use App\Services\Ads\MetaAdsClient;
 use App\Services\Ads\MetaAdsService;
 use Illuminate\Http\Request;
@@ -143,6 +144,7 @@ class MetaAdsController extends Controller
         if (! $a->verified_at) {
             $this->error('Verify your ad account before saving campaigns.');
         }
+        app(AdsConfiguration::class)->validate($a, $v, true);
         if (in_array('instagram', $v['placements']) && ! $a->instagram_id) {
             $this->error('Connect the linked Instagram account first.');
         }
@@ -162,7 +164,7 @@ class MetaAdsController extends Controller
                     $this->error('This campaign has already been submitted. Refresh before editing.');
                 }
             }
-            $c->fill(['name' => $v['name'], 'objective' => $v['destination'] === 'whatsapp' ? 'OUTCOME_ENGAGEMENT' : 'OUTCOME_TRAFFIC', 'specification' => $v, 'state' => 'DRAFT']);
+            $c->fill(['name' => $v['name'], 'objective' => AdsConfiguration::objective($v), 'specification' => $v, 'state' => 'DRAFT']);
             $c->save();
         };
         if ($c->exists) {
@@ -188,6 +190,7 @@ class MetaAdsController extends Controller
         $copy->sync_conflicts = null;
         $copy->sync_state = 'NOT_SYNCED';
         $copy->sync_error = null;
+        $copy->automation = null;
         $copy->save();
 
         return response()->json(['data' => $this->campaignData($copy->load('account'))]);

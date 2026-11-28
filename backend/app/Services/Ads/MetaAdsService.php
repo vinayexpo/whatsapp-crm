@@ -81,18 +81,14 @@ class MetaAdsService
             $spec = $campaign->specification;
             // Read checks happen before any write; a retry never repeats a successful create.
             $this->verify($account);
+            app(AdsConfiguration::class)->validate($account, $spec, true);
             $campaign->update(['state' => 'PUBLISHING', 'last_error' => null]);
             try {
                 if (! $campaign->remote_id) {
                     $this->createStep($campaign, 'remote_id', 'campaigns', ['name' => $campaign->name, 'objective' => $campaign->objective, 'status' => 'PAUSED', 'special_ad_categories' => $spec['specialCategories'], 'is_adset_budget_sharing_enabled' => false]);
                 }
-                $targeting = ['geo_locations' => ['countries' => $spec['countries']], 'age_min' => $spec['ageMin'], 'age_max' => $spec['ageMax'], 'publisher_platforms' => $spec['placements'], 'targeting_automation' => ['advantage_audience' => 0]];
-                if (in_array('facebook', $spec['placements'])) {
-                    $targeting['facebook_positions'] = ['feed'];
-                }
-                if (in_array('instagram', $spec['placements'])) {
-                    $targeting['instagram_positions'] = ['stream'];
-                }
+                $targeting = AdsConfiguration::targeting($spec);
+                // Explicit positions include Stories, Reels and WhatsApp Status.
                 $adset = ['name' => $campaign->name.' · Audience', 'campaign_id' => $campaign->remote_id, 'daily_budget' => $spec['dailyBudget'], 'billing_event' => 'IMPRESSIONS', 'bid_strategy' => 'LOWEST_COST_WITHOUT_CAP', 'optimization_goal' => $spec['destination'] === 'whatsapp' ? 'CONVERSATIONS' : 'LINK_CLICKS', 'targeting' => $targeting, 'end_time' => $spec['endAt'], 'status' => 'PAUSED'];
                 if (! empty($spec['startAt'])) {
                     $adset['start_time'] = $spec['startAt'];
@@ -101,17 +97,12 @@ class MetaAdsService
                     $adset['destination_type'] = 'WHATSAPP';
                     $adset['promoted_object'] = ['page_id' => $account->page_id];
                 }
+                $adset = array_replace($adset, AdsConfiguration::delivery($account, $spec));
                 if (! $campaign->adset_id) {
                     $this->createStep($campaign, 'adset_id', 'adsets', $adset);
                 }
-                $link = $spec['destination'] === 'whatsapp' ? 'https://wa.me/'.$account->whatsapp_number : $spec['websiteUrl'];
-                $cta = $spec['destination'] === 'whatsapp' ? ['type' => 'WHATSAPP_MESSAGE', 'value' => ['app_destination' => 'WHATSAPP', 'link' => $link]] : ['type' => $spec['cta'], 'value' => ['link' => $link]];
-                $story = ['page_id' => $account->page_id, 'link_data' => ['message' => $spec['message'], 'name' => $spec['headline'], 'link' => $link, 'picture' => $spec['imageUrl'], 'call_to_action' => $cta]];
-                if ($account->instagram_id) {
-                    $story['instagram_user_id'] = $account->instagram_id;
-                }
                 if (! $campaign->creative_id) {
-                    $this->createStep($campaign, 'creative_id', 'adcreatives', ['name' => $campaign->name.' · Creative', 'object_story_spec' => $story]);
+                    $this->createStep($campaign, 'creative_id', 'adcreatives', AdsConfiguration::creative($account, array_replace($spec, ['name' => $campaign->name])));
                 }
                 if (! $campaign->ad_id) {
                     $this->createStep($campaign, 'ad_id', 'ads', ['name' => $campaign->name.' · Ad', 'adset_id' => $campaign->adset_id, 'creative' => ['creative_id' => $campaign->creative_id], 'status' => 'PAUSED']);

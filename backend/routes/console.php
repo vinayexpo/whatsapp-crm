@@ -5,6 +5,7 @@ use App\Jobs\SyncCommerceCatalog;
 use App\Jobs\VerifyCommercePayments;
 use App\Models\CommerceSetting;
 use App\Models\PaidAdAccount;
+use App\Models\PaidAdCampaign;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -14,6 +15,9 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('campaigns:dispatch')->everyMinute();
+Schedule::call(function () {
+    PaidAdCampaign::where('automation->enabled', true)->whereNotNull('remote_id')->eachById(fn ($c) => RunMetaAdsTask::dispatch('guard', $c->id, $c->company_id));
+})->name('meta-ads-spend-guard')->everyFiveMinutes()->withoutOverlapping();
 Schedule::call(function () {
     PaidAdAccount::where('auto_sync', true)->whereNotNull('verified_at')->eachById(fn ($account) => RunMetaAdsTask::dispatch('sync', $account->id, $account->company_id));
 })->name('meta-ads-pull')->everyFiveMinutes()->withoutOverlapping();

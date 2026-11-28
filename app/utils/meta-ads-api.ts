@@ -16,7 +16,7 @@ export type AdAccount = {
 export type AdSpec = {
   accountId: string;
   name: string;
-  destination: "website" | "whatsapp";
+  destination: "website" | "whatsapp" | "leadform";
   dailyBudget: number;
   countries: string[];
   ageMin: number;
@@ -30,6 +30,17 @@ export type AdSpec = {
   websiteUrl: string;
   cta: string;
   specialCategories: string[];
+  positions?: string[];
+  format?: "image" | "video" | "carousel";
+  videoId?: string;
+  cards?: { headline: string; imageUrl: string }[];
+  goal?: "traffic" | "engagement" | "sales" | "leads" | "awareness";
+  pixelId?: string;
+  conversionEvent?: string;
+  leadFormId?: string;
+  customAudienceIds?: string[];
+  excludedAudienceIds?: string[];
+  statusPolicyConfirmed?: boolean;
 };
 export type AdInsights = {
   spend?: string;
@@ -63,6 +74,14 @@ export type AdCampaign = {
   syncState?: string;
   syncError?: string | null;
   syncRevision?: string;
+  automation?: {
+    enabled: boolean;
+    limitMinor: number;
+    error?: string;
+    checkedAt?: string;
+    triggeredAt?: string;
+    observedSpend?: number;
+  } | null;
 };
 export type MetaObject = {
   id: string;
@@ -103,6 +122,18 @@ const request = async <T>(path: string, method = "GET", body?: object) =>
   (await apiRequest<{ data: T }>(`/api/v1/ads/${path}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) }))
     .data;
 export const metaAdsApi = {
+  assets: (id: string, kind: string) =>
+    request<{ id: string; name?: string; title?: string; subtype?: string; status?: unknown }[]>(
+      `accounts/${id}/assets?kind=${kind}`,
+    ),
+  deliveryReport: (id: string, period: string) =>
+    request<{
+      adsets: MetaObject[];
+      rows: (AdInsights & { publisher_platform: string; platform_position: string })[];
+      fetchedAt: string;
+    }>(`campaigns/${id}/delivery-report?period=${period}`),
+  automation: (id: string, enabled: boolean, limitMinor: number) =>
+    request<AdCampaign>(`campaigns/${id}/automation`, "PATCH", { enabled, limitMinor, confirm: true }),
   aiDraft: (body: object) =>
     request<{ proposal: AdSpec; rationale: string; warnings: string[] }>("ai/draft", "POST", body),
   syncSettings: (id: string, autoSync: boolean) => request(`accounts/${id}/sync-settings`, "PATCH", { autoSync }),

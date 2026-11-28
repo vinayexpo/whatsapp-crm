@@ -30,6 +30,13 @@ import AdsClickRounded from "@mui/icons-material/AdsClickRounded";
 import AutoAwesomeRounded from "@mui/icons-material/AutoAwesomeRounded";
 import { AdsAiDialog } from "~/components/meta-ads/ads-ai-dialog";
 import { MetaSyncPanel } from "~/components/meta-ads/meta-sync-panel";
+import {
+  AdsAdvancedFields,
+  placementLabels,
+  positionsOf,
+  campaignGoalLabel,
+} from "~/components/meta-ads/ads-advanced-fields";
+import { AdsDeliveryTools } from "~/components/meta-ads/ads-delivery-tools";
 import { AppLayout } from "~/components/app-layout/app-layout";
 import { RoleGuard } from "~/components/role-guard/role-guard";
 import {
@@ -69,17 +76,20 @@ function SelectField({
   value,
   onChange,
   children,
+  disabled,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   children: ReactNode;
+  disabled?: boolean;
 }) {
   return (
     <TextField
       fullWidth
       select
       label={label}
+      disabled={disabled}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       slotProps={selectProps}
@@ -198,7 +208,16 @@ function AdsWorkspace() {
   return (
     <Box
       data-ads-review
-      sx={{ p: { xs: 2, md: 4 }, maxWidth: 1600, mx: "auto", width: "100%", minWidth: 0, flex: 1, minHeight: 0, overflowY: "auto" }}
+      sx={{
+        p: { xs: 2, md: 4 },
+        maxWidth: 1600,
+        mx: "auto",
+        width: "100%",
+        minWidth: 0,
+        flex: 1,
+        minHeight: 0,
+        overflowY: "auto",
+      }}
     >
       <Stack
         direction={{ xs: "column", sm: "row" }}
@@ -210,7 +229,7 @@ function AdsWorkspace() {
             Meta Ads
           </Typography>
           <Typography color="text.secondary" sx={{ mt: 1 }}>
-            Facebook and Instagram ads. Website visits and WhatsApp conversations.
+            Facebook, Instagram and WhatsApp Status ads. Plan, review and manage delivery in one workspace.
           </Typography>
         </Box>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
@@ -715,6 +734,9 @@ function AdsWorkspace() {
                 <Typography sx={{ fontWeight: 700 }}>{selected.specification.headline}</Typography>
               </Box>
             )}
+            {selected?.remoteId && account && (
+              <AdsDeliveryTools campaign={selected} currency={account.currency ?? "INR"} onUpdate={setSelected} />
+            )}
             {detailBusy ? (
               <CircularProgress aria-label="Loading ad sets and ads" />
             ) : (
@@ -939,6 +961,22 @@ function CampaignEditor({
       return;
     }
     if (
+      step === 0 &&
+      ((spec.destination === "leadform" && !spec.leadFormId) ||
+        (spec.destination === "website" && ["sales", "leads"].includes(spec.goal ?? "") && !spec.pixelId))
+    ) {
+      setError("Select the required Page lead form or Meta Pixel before continuing.");
+      return;
+    }
+    if (
+      step === 1 &&
+      positionsOf(spec).includes("whatsapp_status") &&
+      (!spec.statusPolicyConfirmed || spec.specialCategories.length)
+    ) {
+      setError("Review WhatsApp Status category eligibility before continuing, or remove Status from placements.");
+      return;
+    }
+    if (
       step === 1 &&
       (!spec.placements.length || !Number(budget) || !countries.trim() || new Date(spec.endAt).getTime() <= Date.now())
     ) {
@@ -950,7 +988,12 @@ function CampaignEditor({
       (!spec.headline.trim() ||
         !spec.message.trim() ||
         !spec.imageUrl ||
-        (spec.destination === "website" && !spec.websiteUrl))
+        (spec.destination !== "whatsapp" && !spec.websiteUrl) ||
+        (spec.format === "video" && !spec.videoId) ||
+        (spec.format === "carousel" &&
+          (!spec.cards ||
+            spec.cards.length < 2 ||
+            spec.cards.some((c) => !c.headline.trim() || !/^https:\/\//.test(c.imageUrl)))))
     ) {
       setError("Add the headline, message, image URL and destination.");
       return;
@@ -963,7 +1006,7 @@ function CampaignEditor({
         Account: <strong>{account.name}</strong> · {account.currency}
       </Typography>
       <Typography>
-        Objective: <strong>{spec.destination === "whatsapp" ? "WhatsApp conversations" : "Website visits"}</strong>
+        Objective: <strong>{campaignGoalLabel(spec)}</strong>
       </Typography>
       <Typography>
         Daily ad-set budget: <strong>{money(Number(budget), account.currency ?? "INR")}</strong>
@@ -971,7 +1014,16 @@ function CampaignEditor({
       <Typography>
         Audience: {countries} · Ages {spec.ageMin}–{spec.ageMax === 65 ? "65+" : spec.ageMax}
       </Typography>
-      <Typography>Placements: {spec.placements.join(" + ")} feeds</Typography>
+      <Typography>
+        Placements:{" "}
+        {positionsOf(spec)
+          .map((p) => placementLabels[p])
+          .join(" + ")}
+      </Typography>
+      <Typography>
+        Format: {spec.format ?? "image"} · Goal:{" "}
+        {spec.goal ?? (spec.destination === "whatsapp" ? "engagement" : "traffic")}
+      </Typography>
       <Typography>
         Schedule: {spec.startAt ? when(spec.startAt) : "After activation"} → {when(spec.endAt)} (your local time)
       </Typography>
@@ -1037,19 +1089,15 @@ function CampaignEditor({
                   value={spec.name}
                   onChange={(e) => set("name", e.target.value)}
                 />
-                <SelectField
-                  label="Goal and destination"
-                  value={spec.destination}
-                  onChange={(v) => set("destination", v as AdSpec["destination"])}
-                >
-                  <option value="website">Website visits · Facebook and Instagram</option>
-                  <option value="whatsapp" disabled={!account.whatsappNumber}>
-                    WhatsApp conversations
-                  </option>
-                </SelectField>
+                <AdsAdvancedFields
+                  section="goal"
+                  account={account}
+                  spec={spec}
+                  onChange={(patch) => setSpec((s) => ({ ...s, ...patch }))}
+                />
                 <Typography variant="body2" color="text.secondary">
-                  One campaign, one ad set and one image ad. More formats and conversion goals can be managed in Meta
-                  Ads Manager.
+                  Build a campaign with an ad set and image, video or carousel creative. Imported campaign hierarchies
+                  remain available for sync and delivery management.
                 </Typography>
                 <Box>
                   <Typography sx={{ fontWeight: 700 }}>Special ad categories</Typography>
@@ -1101,7 +1149,7 @@ function CampaignEditor({
                   onChange={(e) => setCountries(e.target.value)}
                   helperText="Comma-separated two-letter codes, for example IN, AE. Meta validates availability."
                 />
-                <Stack sx={{ gap: 2 }} direction="row">
+                <Stack sx={{ gap: 2 }} direction={{ xs: "column", sm: "row" }}>
                   <TextField
                     label="Minimum age"
                     type="number"
@@ -1121,24 +1169,12 @@ function CampaignEditor({
                     sx={{ flex: 1 }}
                   />
                 </Stack>
-                <Box>
-                  <Typography sx={{ fontWeight: 700 }}>Feed placements</Typography>
-                  {["facebook", "instagram"].map((p) => (
-                    <FormControlLabel
-                      key={p}
-                      control={
-                        <Checkbox
-                          checked={spec.placements.includes(p)}
-                          disabled={p === "instagram" && !account.instagramId}
-                          onChange={(_, on) =>
-                            set("placements", on ? [...spec.placements, p] : spec.placements.filter((x) => x !== p))
-                          }
-                        />
-                      }
-                      label={p === "facebook" ? "Facebook" : "Instagram"}
-                    />
-                  ))}
-                </Box>
+                <AdsAdvancedFields
+                  section="audience"
+                  account={account}
+                  spec={spec}
+                  onChange={(patch) => setSpec((s) => ({ ...s, ...patch }))}
+                />
                 <TextField
                   label="Start (optional, local time)"
                   type="datetime-local"
@@ -1161,8 +1197,14 @@ function CampaignEditor({
             {step === 2 && (
               <>
                 <Typography variant="h6" component="h2">
-                  Create the image ad
+                  Create the ad
                 </Typography>
+                <AdsAdvancedFields
+                  section="creative"
+                  account={account}
+                  spec={spec}
+                  onChange={(patch) => setSpec((s) => ({ ...s, ...patch }))}
+                />
                 <TextField
                   required
                   multiline
@@ -1180,12 +1222,12 @@ function CampaignEditor({
                 <TextField
                   required
                   type="url"
-                  label="Public image URL"
+                  label={spec.format === "video" ? "Public thumbnail URL" : "Public image URL"}
                   value={spec.imageUrl}
                   onChange={(e) => set("imageUrl", e.target.value)}
                   helperText="Use a public HTTPS image that you have permission to advertise."
                 />
-                {spec.destination === "website" ? (
+                {spec.destination !== "whatsapp" ? (
                   <>
                     <TextField
                       required
@@ -1194,7 +1236,12 @@ function CampaignEditor({
                       value={spec.websiteUrl}
                       onChange={(e) => set("websiteUrl", e.target.value)}
                     />
-                    <SelectField label="Call to action" value={spec.cta} onChange={(v) => set("cta", v)}>
+                    <SelectField
+                      label="Call to action"
+                      value={spec.destination === "leadform" ? "SIGN_UP" : spec.cta}
+                      disabled={spec.destination === "leadform"}
+                      onChange={(v) => set("cta", v)}
+                    >
                       {["LEARN_MORE", "SHOP_NOW", "SIGN_UP", "BOOK_NOW", "CONTACT_US"].map((v) => (
                         <option key={v} value={v}>
                           {ctaLabel(v)}
@@ -1225,6 +1272,30 @@ function CampaignEditor({
                   <Typography sx={{ my: 2, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
                     {spec.message}
                   </Typography>
+                  {positionsOf(spec).includes("whatsapp_status") && (
+                    <Chip label="WhatsApp Status + Instagram Stories" sx={{ mb: 2 }} />
+                  )}
+                  {spec.format === "video" && (
+                    <Alert severity="info" sx={{ mb: 2 }}>
+                      Video asset {spec.videoId}. Thumbnail shown below; final rendering is determined by Meta.
+                    </Alert>
+                  )}
+                  {spec.format === "carousel" && (
+                    <Stack direction="row" spacing={2} sx={{ overflowX: "auto", pb: 2 }}>
+                      {spec.cards?.map((card, index) => (
+                        <Box key={index} sx={{ minWidth: 200, maxWidth: 240 }}>
+                          <Box
+                            component="img"
+                            src={card.imageUrl}
+                            alt={`Carousel card ${index + 1}`}
+                            referrerPolicy="no-referrer"
+                            sx={{ width: "100%", height: 180, objectFit: "contain" }}
+                          />
+                          <Typography>{card.headline}</Typography>
+                        </Box>
+                      ))}
+                    </Stack>
+                  )}
                   {/^https:\/\//.test(spec.imageUrl) && (
                     <Box
                       component="img"

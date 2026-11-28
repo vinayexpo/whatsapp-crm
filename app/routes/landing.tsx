@@ -120,11 +120,11 @@ const features = [
     name: "Meta Ads",
     icon: CampaignRounded,
     title: "From first impression to a conversation.",
-    copy: "Build single-image Facebook and Instagram ads for website visits or WhatsApp conversations. Use AI to prepare editable campaign drafts, then publish paused when you are ready.",
+    copy: "Plan image, video and carousel ads across Facebook, Instagram and eligible WhatsApp Status placements. Use AI for editable drafts, choose website conversions or lead forms, and publish paused for review.",
     bullets: [
       "Two-way sync with conflict review",
-      "Approve supported budget, schedule and audience edits",
-      "Five-minute Meta pulls and performance reports",
+      "Conversion goals, Page forms and account audiences",
+      "Placement reports and opt-in automatic spend pauses",
     ],
   },
   {
@@ -183,7 +183,7 @@ const faqs = [
   ],
   [
     "Can I manage Facebook, Instagram and WhatsApp ads here?",
-    "Connect an eligible Meta ad account to build single-image Facebook and Instagram campaigns for website visits or click-to-WhatsApp conversations. AI can prepare editable drafts. Pull changes from Meta automatically, resolve conflicting edits and approve supported changes back to Meta. Publishing creates paused ads; activation is a separate action. Approved permissions, business assets and ad-account access are required.",
+    "Connect a Meta ad account for image, video and carousel campaigns, website visits, WhatsApp conversations, purchase and lead conversions, or Page lead forms. Eligible WhatsApp Status campaigns include Instagram Stories. AI drafts, reviewed two-way sync, placement reports, custom/lookalike audience selection and opt-in spend-pause rules are available. Videos, Pixels, forms and audiences use your accessible Meta assets. Publishing creates paused ads; activation is separate. Permissions, tracking setup, policy compliance and Meta eligibility still apply.",
   ],
   [
     "What can I automate?",
