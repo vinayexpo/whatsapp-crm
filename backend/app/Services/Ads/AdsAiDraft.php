@@ -38,7 +38,7 @@ class AdsAiDraft
         }
         $proposal = ['accountId' => $account->uuid, 'name' => $copy['name'], 'destination' => $brief['destination'], 'dailyBudget' => $brief['dailyBudget'], 'countries' => $brief['countries'], 'ageMin' => $copy['ageMin'], 'ageMax' => $copy['ageMax'], 'placements' => $brief['placements'], 'startAt' => null, 'endAt' => now()->addDays($brief['durationDays'])->toIso8601String(), 'headline' => $copy['headline'], 'message' => $copy['message'], 'imageUrl' => $brief['imageUrl'] ?? '', 'websiteUrl' => $brief['websiteUrl'] ?? '', 'cta' => $copy['cta'], 'specialCategories' => $copy['specialCategories']];
         $rules = (new SavePaidAdCampaignRequest)->rules();
-        foreach (['positions', 'format', 'videoId', 'cards', 'goal', 'pixelId', 'conversionEvent', 'leadFormId', 'customAudienceIds', 'excludedAudienceIds', 'statusPolicyConfirmed'] as $key) {
+        foreach (['positions', 'format', 'videoId', 'cards', 'goal', 'pixelId', 'conversionEvent', 'leadFormId', 'customAudienceIds', 'excludedAudienceIds', 'statusPolicyConfirmed', 'appId', 'storeUrl', 'appPlatform', 'catalogId', 'productSetId'] as $key) {
             if (array_key_exists($key, $brief)) {
                 $proposal[$key] = $brief[$key];
             }

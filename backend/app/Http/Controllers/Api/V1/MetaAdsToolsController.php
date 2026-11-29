@@ -27,7 +27,7 @@ class MetaAdsToolsController extends Controller
     public function assets(Request $r, string $id, AdsConfiguration $config)
     {
         $this->access($r);
-        $v = $r->validate(['kind' => 'required|in:videos,pixels,audiences,forms']);
+        $v = $r->validate(['kind' => 'required|in:videos,pixels,audiences,forms,apps,catalogs,images']);
         $a = PaidAdAccount::where('company_id', $r->user()->company_id)->where('uuid', $id)->firstOrFail();
         abort_unless($a->verified_at, 422, 'Verify this ad account first.');
 

@@ -120,7 +120,7 @@ const features = [
     name: "Meta Ads",
     icon: CampaignRounded,
     title: "From first impression to a conversation.",
-    copy: "Plan image, video and carousel ads across Facebook, Instagram and eligible WhatsApp Status placements. Use AI for editable drafts, choose website conversions or lead forms, and publish paused for review.",
+    copy: "Plan multiple ad sets across Facebook, Instagram and eligible WhatsApp Status placements. Draft with AI, promote apps or catalog products, create assets and compare A/B experiments. Publish paused for review.",
     bullets: [
       "Two-way sync with conflict review",
       "Conversion goals, Page forms and account audiences",
@@ -183,7 +183,7 @@ const faqs = [
   ],
   [
     "Can I manage Facebook, Instagram and WhatsApp ads here?",
-    "Connect a Meta ad account for image, video and carousel campaigns, website visits, WhatsApp conversations, purchase and lead conversions, or Page lead forms. Eligible WhatsApp Status campaigns include Instagram Stories. AI drafts, reviewed two-way sync, placement reports, custom/lookalike audience selection and opt-in spend-pause rules are available. Videos, Pixels, forms and audiences use your accessible Meta assets. Publishing creates paused ads; activation is separate. Permissions, tracking setup, policy compliance and Meta eligibility still apply.",
+    "Connect a Meta account to build multiple ad sets with separate audiences, budgets and creatives. Choose website visits, WhatsApp conversations, conversions, lead forms, app promotion or catalog sales. Create images, videos, Pixels, forms, website/lookalike audiences and product sets in your Meta account. Register A/B studies and read returned results. AI drafts, reviewed two-way sync, placement reports and opt-in spend pauses are included. Eligible WhatsApp Status placements require Instagram Stories and cannot be used in A/B tests. Ads publish paused; activation, Meta eligibility, permissions and tracking setup remain separate.",
   ],
   [
     "What can I automate?",

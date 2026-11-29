@@ -30,6 +30,7 @@ use App\Http\Controllers\Api\V1\InventoryController;
 use App\Http\Controllers\Api\V1\MetaAdsController;
 use App\Http\Controllers\Api\V1\MetaAdsSyncController;
 use App\Http\Controllers\Api\V1\MetaAdsToolsController;
+use App\Http\Controllers\Api\V1\MetaAdsWorkspaceController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\NotificationPreferenceController;
 use App\Http\Controllers\Api\V1\OrderController;
@@ -115,6 +116,15 @@ Route::prefix('v1')->group(function () {
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::get('/auth/me', [AuthController::class, 'me']);
         Route::prefix('ads')->middleware('throttle:30,1')->group(function () {
+            Route::get('/accounts/{id}/operations', [MetaAdsWorkspaceController::class, 'operations']);
+            Route::get('/accounts/{id}/product-sets', [MetaAdsWorkspaceController::class, 'productSets']);
+            Route::post('/accounts/{id}/assets', [MetaAdsWorkspaceController::class, 'createAsset'])->middleware('throttle:6,1');
+            Route::post('/accounts/{id}/experiments', [MetaAdsWorkspaceController::class, 'saveExperiment']);
+            Route::patch('/accounts/{id}/experiments/{experimentId}', [MetaAdsWorkspaceController::class, 'saveExperiment']);
+            Route::post('/accounts/{id}/experiments/sync', [MetaAdsWorkspaceController::class, 'syncExperiments']);
+            Route::post('/experiments/{id}/publish', [MetaAdsWorkspaceController::class, 'publishExperiment']);
+            Route::get('/experiments/{id}/results', [MetaAdsWorkspaceController::class, 'experimentResults']);
+            Route::delete('/experiments/{id}', [MetaAdsWorkspaceController::class, 'deleteExperiment']);
             Route::get('/accounts/{id}/assets', [MetaAdsToolsController::class, 'assets']);
             Route::get('/campaigns/{id}/delivery-report', [MetaAdsToolsController::class, 'report']);
             Route::patch('/campaigns/{id}/automation', [MetaAdsToolsController::class, 'automation']);

@@ -2,6 +2,7 @@
 
 namespace App\Services\Ads;
 
+use App\Jobs\PublishAdHierarchy;
 use App\Models\PaidAdAccount;
 use App\Models\PaidAdCampaign;
 use Illuminate\Support\Facades\Cache;
@@ -83,9 +84,16 @@ class MetaAdsService
             $this->verify($account);
             app(AdsConfiguration::class)->validate($account, $spec, true);
             $campaign->update(['state' => 'PUBLISHING', 'last_error' => null]);
+            if (! empty($spec['additionalAdSets'])) {
+                $spec['_accountIdentity'] = AdsConfiguration::identityFingerprint($account);
+                $campaign->update(['specification' => $spec]);
+                PublishAdHierarchy::dispatch($campaign->id, $campaign->company_id);
+
+                return;
+            }
             try {
                 if (! $campaign->remote_id) {
-                    $this->createStep($campaign, 'remote_id', 'campaigns', ['name' => $campaign->name, 'objective' => $campaign->objective, 'status' => 'PAUSED', 'special_ad_categories' => $spec['specialCategories'], 'is_adset_budget_sharing_enabled' => false]);
+                    $this->createStep($campaign, 'remote_id', 'campaigns', AdsConfiguration::campaignPayload($campaign->name, $spec));
                 }
                 $targeting = AdsConfiguration::targeting($spec);
                 // Explicit positions include Stories, Reels and WhatsApp Status.
@@ -105,7 +113,11 @@ class MetaAdsService
                     $this->createStep($campaign, 'creative_id', 'adcreatives', AdsConfiguration::creative($account, array_replace($spec, ['name' => $campaign->name])));
                 }
                 if (! $campaign->ad_id) {
-                    $this->createStep($campaign, 'ad_id', 'ads', ['name' => $campaign->name.' · Ad', 'adset_id' => $campaign->adset_id, 'creative' => ['creative_id' => $campaign->creative_id], 'status' => 'PAUSED']);
+                    $ad = ['name' => $campaign->name.' · Ad', 'adset_id' => $campaign->adset_id, 'creative' => ['creative_id' => $campaign->creative_id], 'status' => 'PAUSED'];
+                    if ($spec['destination'] === 'app') {
+                        $ad['tracking_specs'] = [['action.type' => ['mobile_app_install'], 'application' => [$spec['appId']]], ['action.type' => ['app_custom_event'], 'application' => [$spec['appId']]]];
+                    }
+                    $this->createStep($campaign, 'ad_id', 'ads', $ad);
                 }
                 $campaign->update(['state' => 'PUBLISHED', 'remote_status' => 'PAUSED']);
             } catch (\Throwable $e) {
@@ -129,8 +141,24 @@ class MetaAdsService
         $account = $campaign->account;
         // Imported campaigns are managed at campaign level; existing child statuses are preserved.
         if ($status === 'ACTIVE' && $campaign->state === 'PUBLISHED') {
-            $this->client->mutation($account, $campaign->ad_id, ['status' => 'ACTIVE']);
-            $this->client->mutation($account, $campaign->adset_id, ['status' => 'ACTIVE']);
+            if (count($campaign->published_objects ?? []) > 1) {
+                $parent = $this->client->request($account, 'GET', $campaign->remote_id, ['fields' => 'status']);
+                if (($parent['status'] ?? '') === 'PAUSED') {
+                    $ids = array_merge(array_column($campaign->published_objects, 'ad_id'), array_column($campaign->published_objects, 'adset_id'));
+                    $batch = array_map(fn ($id) => ['method' => 'POST', 'relative_url' => (string) $id, 'body' => 'status=ACTIVE'], $ids);
+                    $results = $this->client->request($account, 'POST', '', ['batch' => $batch]);
+                    if (count($results) !== count($ids) || collect($results)->contains(fn ($r) => ($r['code'] ?? 0) !== 200 || (json_decode($r['body'] ?? '{}', true)['success'] ?? false) !== true)) {
+                        $this->invalid('Meta did not confirm every child status. The parent was not activated. Review delivery in Ads Manager before trying again.');
+                    }
+                } elseif (($parent['status'] ?? '') !== 'ACTIVE') {
+                    $this->invalid('This campaign cannot be activated from its current Meta status. Refresh from Meta first.');
+                }
+            } else {
+                foreach ($campaign->published_objects ?: [['ad_id' => $campaign->ad_id, 'adset_id' => $campaign->adset_id]] as $objects) {
+                    $this->client->mutation($account, $objects['ad_id'], ['status' => 'ACTIVE']);
+                    $this->client->mutation($account, $objects['adset_id'], ['status' => 'ACTIVE']);
+                }
+            }
         }
         $this->client->mutation($account, $campaign->remote_id, ['status' => $status]);
         $campaign->update(['remote_status' => $status, 'last_error' => null]);

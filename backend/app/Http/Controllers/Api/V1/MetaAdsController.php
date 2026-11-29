@@ -185,6 +185,7 @@ class MetaAdsController extends Controller
         }$copy = $c->replicate(['uuid', 'remote_id', 'adset_id', 'creative_id', 'ad_id', 'insights', 'synced_at', 'last_error', 'remote_status']);
         $copy->name = mb_substr($c->name.' (copy)', 0, 150);
         $copy->state = 'DRAFT';
+        $copy->published_objects = null;
         $copy->meta_snapshot = null;
         $copy->pending_changes = null;
         $copy->sync_conflicts = null;

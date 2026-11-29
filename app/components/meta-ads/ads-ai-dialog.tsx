@@ -205,7 +205,7 @@ export function AdsAiDialog({
                     />
                   </>
                 )}
-                {destination !== "whatsapp" && (
+                {!["whatsapp", "app"].includes(destination) && (
                   <TextField
                     required
                     type="url"

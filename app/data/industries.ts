@@ -803,7 +803,7 @@ const additionalIndustries: Industry[] = [
     ],
     setup: ["Add agency service information and project FAQs.", "Configure enquiry menus, lead stages and assignments.", "Organize opted-in audiences and approved templates."],
     boundary: "Messaging, CRM and supported Meta Ads workflows are available in the workspace. Other ad networks, social publishing, cross-platform attribution and project management require your existing tools. Configure client workspaces and permissions appropriately.",
-    faq: ["Does this manage ads across every marketing platform?", "The Meta Ads module supports image, video and carousel campaigns, eligible WhatsApp Status placements, website conversion goals, Page lead forms, account-owned audiences, AI drafts, reviewed sync and opt-in automatic spend pauses. Meta permissions, tracking and eligible assets are required. Other ad networks and full Ads Manager parity are not included."],
+    faq: ["Does this manage ads across every marketing platform?", "The Meta Ads module supports multiple ad sets, image/video/carousel creatives, eligible WhatsApp Status placements, app promotion, catalog sales, conversions, lead forms, asset creation and A/B experiments. AI drafts, reviewed sync, reporting and opt-in spend pauses are included. Meta eligibility, permissions and tracking apply; Status cannot be used in A/B tests. Other ad networks require your existing tools."],
   },
 ];
 

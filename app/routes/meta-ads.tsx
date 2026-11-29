@@ -37,10 +37,13 @@ import {
   campaignGoalLabel,
 } from "~/components/meta-ads/ads-advanced-fields";
 import { AdsDeliveryTools } from "~/components/meta-ads/ads-delivery-tools";
+import { AdsAdSetsEditor } from "~/components/meta-ads/ads-adsets-editor";
+import { AdsAssetsWorkspace, AdsExperimentsWorkspace } from "~/components/meta-ads/ads-workspace-tools";
 import { AppLayout } from "~/components/app-layout/app-layout";
 import { RoleGuard } from "~/components/role-guard/role-guard";
 import {
   metaAdsApi,
+  totalDailyBudget,
   type AdAccount,
   type AdCampaign,
   type AdSpec,
@@ -199,7 +202,7 @@ function AdsWorkspace() {
         status === "ACTIVE" ? "Activate campaign?" : status === "ARCHIVED" ? "Archive campaign?" : "Pause campaign?",
       body:
         status === "ACTIVE"
-          ? `“${c.name}” may start spending from ${account?.name}. ${c.specification ? `Its ad-set daily budget is ${money(c.specification.dailyBudget / 100, account?.currency ?? "INR")}.` : "Existing ad-set budgets and schedules in Meta apply."} Meta may spend above a daily budget on individual days. Review the account billing and all ad sets before activating.`
+          ? `“${c.name}” may start spending from ${account?.name}. ${c.specification ? `Its originally saved combined daily budget was ${money(totalDailyBudget(c.specification) / 100, account?.currency ?? "INR")}.` : ""} Current Meta ad-set budgets and schedules apply. Meta may spend above a daily budget on individual days. Review the account billing and all ad sets in Details before activating.`
           : `${status === "PAUSED" ? "Stop delivery for" : "Archive"} “${c.name}” in Meta. Previously incurred charges remain payable.`,
       label: status === "ACTIVE" ? "Activate campaign" : status === "PAUSED" ? "Pause campaign" : "Archive campaign",
       run: () => metaAdsApi.status(c.id, status),
@@ -343,15 +346,46 @@ function AdsWorkspace() {
           {account.syncError}
         </Alert>
       )}
-      <Tabs value={tab} onChange={(_, v) => setTab(v)} aria-label="Meta Ads sections" sx={{ mb: 3 }}>
+      <Box sx={{ display: { xs: "block", sm: "none" }, mb: 3 }}>
+        <SelectField label="Ads section" value={String(tab)} onChange={(value) => setTab(Number(value))}>
+          {["Campaigns", "Reports", "Accounts", "Assets", "Experiments"].map((name, i) => (
+            <option key={name} value={i}>
+              {name}
+            </option>
+          ))}
+        </SelectField>
+      </Box>
+      <Tabs
+        value={tab}
+        onChange={(_, v) => setTab(v)}
+        aria-label="Meta Ads sections"
+        variant="scrollable"
+        scrollButtons="auto"
+        allowScrollButtonsMobile
+        sx={{ mb: 3, display: { xs: "none", sm: "flex" } }}
+      >
         <Tab label="Campaigns" />
         <Tab label="Reports" />
         <Tab label="Accounts" />
+        <Tab label="Assets" />
+        <Tab label="Experiments" />
       </Tabs>
       {loading && !data ? (
         <Box sx={{ py: 6, textAlign: "center" }}>
           <CircularProgress aria-label="Loading ads" />
         </Box>
+      ) : tab === 3 ? (
+        account ? (
+          <AdsAssetsWorkspace key={account.id} account={account} />
+        ) : (
+          <Alert severity="info">Connect an ad account to manage assets.</Alert>
+        )
+      ) : tab === 4 ? (
+        account ? (
+          <AdsExperimentsWorkspace key={account.id} account={account} />
+        ) : (
+          <Alert severity="info">Connect an ad account to create experiments.</Alert>
+        )
       ) : tab === 2 ? (
         <Stack spacing={2}>
           <Stack sx={{ justifyContent: "space-between", alignItems: "center" }} direction="row">
@@ -363,8 +397,9 @@ function AdsWorkspace() {
             </Button>
           </Stack>
           <Alert severity="info">
-            Use a Meta token with ads_read and ads_management, advertiser access, and Page permissions. Meta manages
-            billing and account approvals.
+            Use a Meta token with ads_read and ads_management, advertiser access, and Page permissions. Catalog assets
+            and experiments also require the relevant business/catalog permissions. Meta manages billing and account
+            approvals.
           </Alert>
           {accounts.map((a) => (
             <Paper key={a.id} variant="outlined" sx={{ p: 3 }}>
@@ -500,7 +535,7 @@ function AdsWorkspace() {
                         ? "WhatsApp conversations"
                         : "Website or configured destination"}
                       {c.specification
-                        ? ` · ${money(c.specification.dailyBudget / 100, account.currency ?? "INR")}/day`
+                        ? ` · ${money(totalDailyBudget(c.specification) / 100, account.currency ?? "INR")}/day`
                         : ""}
                     </Typography>
                     {c.pendingChanges && Object.keys(c.pendingChanges).length > 0 && (
@@ -963,6 +998,8 @@ function CampaignEditor({
     if (
       step === 0 &&
       ((spec.destination === "leadform" && !spec.leadFormId) ||
+        (spec.destination === "app" && (!spec.appId || !spec.storeUrl || !spec.appPlatform)) ||
+        (spec.destination === "catalog" && (!spec.catalogId || !spec.productSetId || !spec.pixelId)) ||
         (spec.destination === "website" && ["sales", "leads"].includes(spec.goal ?? "") && !spec.pixelId))
     ) {
       setError("Select the required Page lead form or Meta Pixel before continuing.");
@@ -987,8 +1024,8 @@ function CampaignEditor({
       step === 2 &&
       (!spec.headline.trim() ||
         !spec.message.trim() ||
-        !spec.imageUrl ||
-        (spec.destination !== "whatsapp" && !spec.websiteUrl) ||
+        (spec.destination !== "catalog" && !spec.imageUrl) ||
+        (!["whatsapp", "app"].includes(spec.destination) && !spec.websiteUrl) ||
         (spec.format === "video" && !spec.videoId) ||
         (spec.format === "carousel" &&
           (!spec.cards ||
@@ -1199,12 +1236,14 @@ function CampaignEditor({
                 <Typography variant="h6" component="h2">
                   Create the ad
                 </Typography>
-                <AdsAdvancedFields
-                  section="creative"
-                  account={account}
-                  spec={spec}
-                  onChange={(patch) => setSpec((s) => ({ ...s, ...patch }))}
-                />
+                {spec.destination !== "catalog" && (
+                  <AdsAdvancedFields
+                    section="creative"
+                    account={account}
+                    spec={spec}
+                    onChange={(patch) => setSpec((s) => ({ ...s, ...patch }))}
+                  />
+                )}
                 <TextField
                   required
                   multiline
@@ -1213,21 +1252,36 @@ function CampaignEditor({
                   value={spec.message}
                   onChange={(e) => set("message", e.target.value)}
                 />
-                <TextField
-                  required
-                  label="Headline"
-                  value={spec.headline}
-                  onChange={(e) => set("headline", e.target.value)}
-                />
-                <TextField
-                  required
-                  type="url"
-                  label={spec.format === "video" ? "Public thumbnail URL" : "Public image URL"}
-                  value={spec.imageUrl}
-                  onChange={(e) => set("imageUrl", e.target.value)}
-                  helperText="Use a public HTTPS image that you have permission to advertise."
-                />
-                {spec.destination !== "whatsapp" ? (
+                {spec.destination !== "catalog" && (
+                  <TextField
+                    required
+                    label="Headline"
+                    value={spec.headline}
+                    onChange={(e) => set("headline", e.target.value)}
+                  />
+                )}
+                {spec.destination !== "catalog" && (
+                  <TextField
+                    required
+                    type="url"
+                    label={spec.format === "video" ? "Public thumbnail URL" : "Public image URL"}
+                    value={spec.imageUrl}
+                    onChange={(e) => set("imageUrl", e.target.value)}
+                    helperText="Use a public HTTPS image that you have permission to advertise."
+                  />
+                )}
+                {spec.destination === "catalog" && (
+                  <Alert severity="info">
+                    Product images and names are populated dynamically from your selected product set. Review product
+                    data in Commerce before publishing.
+                  </Alert>
+                )}
+                {spec.destination === "app" ? (
+                  <Alert severity="info">
+                    The ad opens your selected app store with an Install action. App measurement is managed through
+                    Meta.
+                  </Alert>
+                ) : spec.destination !== "whatsapp" ? (
                   <>
                     <TextField
                       required
@@ -1263,6 +1317,19 @@ function CampaignEditor({
                   Review your campaign draft
                 </Typography>
                 {details}
+                <AdsAdSetsEditor
+                  account={account}
+                  spec={{
+                    ...spec,
+                    dailyBudget: Math.round(Number(budget) * 100),
+                    countries: countries
+                      .toUpperCase()
+                      .split(",")
+                      .map((s) => s.trim())
+                      .filter(Boolean),
+                  }}
+                  onChange={(sets) => set("additionalAdSets", sets)}
+                />
                 <Divider />
                 <Paper variant="outlined" sx={{ p: 3 }}>
                   <Typography variant="caption" color="text.secondary">
@@ -1296,7 +1363,7 @@ function CampaignEditor({
                       ))}
                     </Stack>
                   )}
-                  {/^https:\/\//.test(spec.imageUrl) && (
+                  {spec.destination !== "catalog" && /^https:\/\//.test(spec.imageUrl) && (
                     <Box
                       component="img"
                       src={spec.imageUrl}
@@ -1312,7 +1379,9 @@ function CampaignEditor({
                       }}
                     />
                   )}
-                  <Typography variant="h6">{spec.headline}</Typography>
+                  <Typography variant="h6">
+                    {spec.destination === "catalog" ? "Product name and image from your catalog" : spec.headline}
+                  </Typography>
                   <Chip
                     sx={{ mt: 2 }}
                     label={spec.destination === "whatsapp" ? "Send WhatsApp message" : ctaLabel(spec.cta)}

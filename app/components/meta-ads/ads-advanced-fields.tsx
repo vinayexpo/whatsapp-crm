@@ -25,17 +25,22 @@ export const placementLabels: Record<string, string> = {
 export const positionsOf = (s: AdSpec) =>
   s.positions ?? s.placements.map((p) => (p === "whatsapp" ? "whatsapp_status" : `${p}_feed`));
 export const campaignGoalLabel = (s: AdSpec) =>
-  s.destination === "whatsapp"
-    ? "WhatsApp conversations"
-    : s.destination === "leadform"
-      ? "Instant-form leads"
-      : {
-          traffic: "Website visits",
-          sales: "Website purchases",
-          leads: "Website lead conversions",
-          awareness: "Awareness and reach",
-          engagement: "Engagement",
-        }[s.goal ?? "traffic"];
+  s.destination === "app"
+    ? "App promotion"
+    : s.destination === "catalog"
+      ? "Catalog sales"
+      : s.destination === "whatsapp"
+        ? "WhatsApp conversations"
+        : s.destination === "leadform"
+          ? "Instant-form leads"
+          : {
+              traffic: "Website visits",
+              sales: "Website purchases",
+              leads: "Website lead conversions",
+              awareness: "Awareness and reach",
+              engagement: "Engagement",
+              app_promotion: "App promotion",
+            }[s.goal ?? "traffic"];
 export function adsError(e: unknown) {
   const x = e as { message?: string; errors?: Record<string, string[]> };
   return (
@@ -53,12 +58,14 @@ export function AssetPicker({
   label,
   value,
   onChange,
+  catalogId,
 }: {
   account: AdAccount;
   kind: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
+  catalogId?: string;
 }) {
   const [rows, setRows] = useState<Awaited<ReturnType<typeof metaAdsApi.assets>>>([]),
     [busy, setBusy] = useState(false),
@@ -88,11 +95,18 @@ export function AssetPicker({
           setBusy(true);
           setError("");
           try {
-            const next = await metaAdsApi.assets(account.id, kind);
-            setRows(next);
+            const next =
+              kind === "product_sets"
+                ? await metaAdsApi.productSets(account.id, catalogId ?? "")
+                : await metaAdsApi.assets(account.id, kind);
+            setRows(
+              kind === "images"
+                ? next.flatMap((r) => ("url" in r && typeof r.url === "string" ? [{ ...r, id: r.url }] : []))
+                : next,
+            );
             if (!next.length)
               setError(
-                "No accessible assets were returned. Check account permissions and create the asset in Meta first.",
+                "No accessible assets were returned. Check permissions or create an asset in the Assets tab, then load the library again.",
               );
           } catch (e) {
             setError(adsError(e));
@@ -101,7 +115,7 @@ export function AssetPicker({
           }
         }}
       >
-        {busy ? "Loading Meta assets…" : `Load ${kind} from Meta`}
+        {busy ? "Loading Meta assets…" : `Load ${kind.replaceAll("_", " ")} from Meta`}
       </Button>
       {error && <Alert severity="warning">{error}</Alert>}
     </Stack>
@@ -126,7 +140,7 @@ function AudiencePicker({
         Custom and lookalike audiences
       </Typography>
       <Typography variant="body2" color="text.secondary">
-        Use audiences already accessible to this ad account. Meta determines which are eligible for the selected
+        Select accessible audiences or create one in the Assets tab. Meta determines eligibility for the selected
         objective and placements.
       </Typography>
       <Button
@@ -138,7 +152,7 @@ function AudiencePicker({
             const next = await metaAdsApi.assets(account.id, "audiences");
             setRows(next);
             if (!next.length)
-              setError("No accessible custom or lookalike audiences. Create an audience in Meta and refresh.");
+              setError("No accessible custom or lookalike audiences. Create one in the Assets tab and reload.");
           } catch (e) {
             setError(adsError(e));
           } finally {
@@ -203,8 +217,9 @@ export function AdsAdvancedFields({
   onChange: (patch: Partial<AdSpec>) => void;
 }) {
   if (section === "goal") {
-    const value =
-      spec.destination === "whatsapp"
+    const value = ["app", "catalog"].includes(spec.destination)
+      ? spec.destination
+      : spec.destination === "whatsapp"
         ? "whatsapp"
         : spec.destination === "leadform"
           ? "leadform"
@@ -218,9 +233,23 @@ export function AdsAdvancedFields({
           onChange={(e) => {
             const g = e.target.value;
             onChange({
-              destination: g === "whatsapp" ? "whatsapp" : g === "leadform" ? "leadform" : "website",
-              goal: g === "whatsapp" ? "engagement" : g === "leadform" ? "leads" : (g as AdSpec["goal"]),
+              destination: ["app", "catalog", "whatsapp", "leadform"].includes(g)
+                ? (g as AdSpec["destination"])
+                : "website",
+              goal:
+                g === "app"
+                  ? "app_promotion"
+                  : g === "catalog"
+                    ? "sales"
+                    : g === "whatsapp"
+                      ? "engagement"
+                      : g === "leadform"
+                        ? "leads"
+                        : (g as AdSpec["goal"]),
               conversionEvent: g === "sales" ? "PURCHASE" : "LEAD",
+              ...(g === "catalog"
+                ? { format: "image", headline: "{{product.name}}", videoId: undefined, cards: undefined }
+                : {}),
             });
           }}
           fullWidth
@@ -233,8 +262,63 @@ export function AdsAdvancedFields({
           <MenuItem value="leads">Website lead conversions</MenuItem>
           <MenuItem value="leadform">Instant-form leads</MenuItem>
           <MenuItem value="awareness">Awareness and reach</MenuItem>
+          <MenuItem value="app">App promotion</MenuItem>
+          <MenuItem value="catalog">Catalog sales</MenuItem>
         </TextField>
-        {["sales", "leads"].includes(value) && (
+        {value === "app" && (
+          <>
+            <AssetPicker
+              account={account}
+              kind="apps"
+              label="Advertisable app"
+              value={spec.appId ?? ""}
+              onChange={(appId) => onChange({ appId })}
+            />
+            <TextField
+              select
+              label="App platform"
+              value={spec.appPlatform ?? "ANDROID"}
+              onChange={(e) => onChange({ appPlatform: e.target.value as "ANDROID" | "IOS" })}
+            >
+              <MenuItem value="ANDROID">Android</MenuItem>
+              <MenuItem value="IOS">iOS (SKAdNetwork)</MenuItem>
+            </TextField>
+            <TextField
+              label="Official app store URL"
+              type="url"
+              value={spec.storeUrl ?? ""}
+              onChange={(e) => onChange({ storeUrl: e.target.value, appPlatform: spec.appPlatform ?? "ANDROID" })}
+              helperText="Google Play or Apple App Store. Configure app events and measurement in Meta first."
+            />
+          </>
+        )}
+        {value === "catalog" && (
+          <>
+            <AssetPicker
+              account={account}
+              kind="catalogs"
+              label="Product catalog"
+              value={spec.catalogId ?? ""}
+              onChange={(catalogId) => onChange({ catalogId, productSetId: "" })}
+            />
+            {spec.catalogId && (
+              <AssetPicker
+                key={spec.catalogId}
+                account={account}
+                kind="product_sets"
+                catalogId={spec.catalogId}
+                label="Product set"
+                value={spec.productSetId ?? ""}
+                onChange={(productSetId) => onChange({ productSetId })}
+              />
+            )}
+            <Alert severity="info">
+              Meta selects products and their images from this set. Product names and prices come from your synced
+              catalog.
+            </Alert>
+          </>
+        )}
+        {["sales", "leads", "catalog"].includes(value) && (
           <>
             <AssetPicker
               account={account}
@@ -330,6 +414,13 @@ export function AdsAdvancedFields({
   }
   return (
     <Stack spacing={2}>
+      <AssetPicker
+        account={account}
+        kind="images"
+        label="Library image or thumbnail"
+        value={spec.imageUrl}
+        onChange={(imageUrl) => onChange({ imageUrl })}
+      />
       <TextField
         select
         label="Creative format"
@@ -366,7 +457,7 @@ export function AdsAdvancedFields({
             onChange={(videoId) => onChange({ videoId })}
           />
           <Typography variant="body2" color="text.secondary">
-            Use a fully processed ad-account video. Upload videos in Meta’s asset library, then load them here. Supply a
+            Use a fully processed ad-account video. Create videos in the Assets tab, then load them here. Supply a
             thumbnail below; Meta validates duration, aspect ratio and delivery compatibility.
           </Typography>
         </>

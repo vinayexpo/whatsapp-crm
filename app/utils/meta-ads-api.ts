@@ -16,7 +16,7 @@ export type AdAccount = {
 export type AdSpec = {
   accountId: string;
   name: string;
-  destination: "website" | "whatsapp" | "leadform";
+  destination: "website" | "whatsapp" | "leadform" | "app" | "catalog";
   dailyBudget: number;
   countries: string[];
   ageMin: number;
@@ -34,13 +34,50 @@ export type AdSpec = {
   format?: "image" | "video" | "carousel";
   videoId?: string;
   cards?: { headline: string; imageUrl: string }[];
-  goal?: "traffic" | "engagement" | "sales" | "leads" | "awareness";
+  goal?: "traffic" | "engagement" | "sales" | "leads" | "awareness" | "app_promotion";
+  appId?: string;
+  storeUrl?: string;
+  appPlatform?: "ANDROID" | "IOS";
+  catalogId?: string;
+  productSetId?: string;
+  additionalAdSets?: AdSetDraft[];
   pixelId?: string;
   conversionEvent?: string;
   leadFormId?: string;
   customAudienceIds?: string[];
   excludedAudienceIds?: string[];
   statusPolicyConfirmed?: boolean;
+};
+export type AdSetDraft = Pick<
+  AdSpec,
+  | "name"
+  | "dailyBudget"
+  | "countries"
+  | "ageMin"
+  | "ageMax"
+  | "placements"
+  | "positions"
+  | "customAudienceIds"
+  | "excludedAudienceIds"
+  | "headline"
+  | "message"
+  | "imageUrl"
+  | "format"
+  | "videoId"
+  | "cards"
+  | "statusPolicyConfirmed"
+>;
+export const totalDailyBudget = (s: AdSpec) =>
+  s.dailyBudget + (s.additionalAdSets ?? []).reduce((n, child) => n + child.dailyBudget, 0);
+export type AdOperation = {
+  uuid: string;
+  kind: string;
+  name: string;
+  state: string;
+  remote_id: string | null;
+  error: string | null;
+  specification: Record<string, unknown>;
+  result: Record<string, unknown> | null;
 };
 export type AdInsights = {
   spend?: string;
@@ -122,6 +159,20 @@ const request = async <T>(path: string, method = "GET", body?: object) =>
   (await apiRequest<{ data: T }>(`/api/v1/ads/${path}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) }))
     .data;
 export const metaAdsApi = {
+  operations: (id: string) => request<AdOperation[]>(`accounts/${id}/operations`),
+  createAsset: (id: string, body: object) => request<AdOperation>(`accounts/${id}/assets`, "POST", body),
+  productSets: (id: string, catalogId: string) =>
+    request<{ id: string; name?: string }[]>(`accounts/${id}/product-sets?catalogId=${encodeURIComponent(catalogId)}`),
+  saveExperiment: (id: string, body: object, experimentId?: string) =>
+    request<AdOperation>(
+      `accounts/${id}/experiments${experimentId ? `/${experimentId}` : ""}`,
+      experimentId ? "PATCH" : "POST",
+      body,
+    ),
+  syncExperiments: (id: string) => request(`accounts/${id}/experiments/sync`, "POST"),
+  publishExperiment: (id: string) => request<AdOperation>(`experiments/${id}/publish`, "POST", { confirm: true }),
+  experimentResults: (id: string) => request<AdOperation>(`experiments/${id}/results`),
+  deleteExperiment: (id: string) => request(`experiments/${id}`, "DELETE"),
   assets: (id: string, kind: string) =>
     request<{ id: string; name?: string; title?: string; subtype?: string; status?: unknown }[]>(
       `accounts/${id}/assets?kind=${kind}`,

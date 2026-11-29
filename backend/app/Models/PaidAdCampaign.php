@@ -15,7 +15,7 @@ class PaidAdCampaign extends Model
 
     protected function casts(): array
     {
-        return ['specification' => 'array', 'insights' => 'array', 'synced_at' => 'datetime', 'meta_snapshot' => 'array', 'pending_changes' => 'array', 'sync_conflicts' => 'array', 'automation' => 'array'];
+        return ['specification' => 'array', 'insights' => 'array', 'synced_at' => 'datetime', 'meta_snapshot' => 'array', 'pending_changes' => 'array', 'sync_conflicts' => 'array', 'automation' => 'array', 'published_objects' => 'array'];
     }
 
     public function account(): BelongsTo
