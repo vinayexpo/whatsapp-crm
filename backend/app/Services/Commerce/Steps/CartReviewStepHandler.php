@@ -5,6 +5,7 @@ namespace App\Services\Commerce\Steps;
 use App\Models\Message;
 use App\Models\OrderSession;
 use App\Services\Commerce\CartContext;
+use App\Services\Commerce\CartRecovery;
 use App\Services\Commerce\CommerceMessageSender;
 use App\Services\Commerce\CommerceMoney;
 
@@ -15,6 +16,13 @@ class CartReviewStepHandler implements StepHandlerInterface
     public function handle(OrderSession $session, Message $inboundMessage): bool
     {
         $selection = $inboundMessage->interactive_reply_id ?? trim($inboundMessage->text ?? '');
+        if ($selection === 'cart:reminders') {
+            $session->update(['context' => array_replace($session->context ?? [], ['recovery_consented_at' => now()->toIso8601String()])]);
+            app(CartRecovery::class)->capture($session);
+            $this->sender->send($session->conversation, 'Cart reminders enabled for this cart. Reply STOP at any time to opt out.');
+
+            return true;
+        }
 
         if ($selection === 'cart:checkout') {
             return $this->beginCheckout($session);
@@ -62,6 +70,7 @@ class CartReviewStepHandler implements StepHandlerInterface
         $buttons = [
             ['id' => 'cart:checkout', 'label' => 'Checkout'],
             ['id' => 'cart:browse', 'label' => 'Add more items'],
+            ['id' => 'cart:reminders', 'label' => 'Enable reminders'],
         ];
 
         $total = CommerceMoney::format($cart->total(), $session->branch?->currency ?? 'INR');

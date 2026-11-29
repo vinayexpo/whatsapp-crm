@@ -54,6 +54,24 @@ class CommerceOrderEngine
 
     public function handle(Conversation $conversation, Message $inboundMessage): bool
     {
+        $text = strtolower(trim($inboundMessage->text ?? ''));
+        if (in_array($text, ['stop', 'unsubscribe'], true)) {
+            app(CartRecovery::class)->optOut($conversation);
+            if ($text === 'unsubscribe') {
+                $this->sender->send($conversation, 'Cart reminders stopped. You will not receive further cart recovery messages.');
+
+                return true;
+            }
+        }
+        if ($text === 'resume cart') {
+            $session = OrderSession::where('conversation_id', $conversation->id)->where('company_id', $conversation->company_id)
+                ->whereNull('order_id')->whereIn('status', ['active', 'expired'])->latest('id')->first();
+            if ($session && ! empty($session->context['cart']) && empty($session->context['recovery_cancelled'])) {
+                $session->update(['status' => 'active']);
+
+                return app(CartReviewStepHandler::class)->enter($session);
+            }
+        }
         $activeSession = OrderSession::query()
             ->where('conversation_id', $conversation->id)
             ->where('status', 'active')
@@ -61,6 +79,11 @@ class CommerceOrderEngine
 
         if ($activeSession) {
             return $this->resumeSession($activeSession, $inboundMessage);
+        }
+        if ($text === 'stop') {
+            $this->sender->send($conversation, 'Cart reminders stopped. You will not receive further cart recovery messages.');
+
+            return true;
         }
 
         return $this->maybeStartSession($conversation, $inboundMessage);
@@ -71,7 +94,8 @@ class CommerceOrderEngine
         $text = strtolower(trim($inboundMessage->text ?? ''));
 
         if (in_array($text, self::EXIT_KEYWORDS, true)) {
-            $session->update(['status' => 'abandoned']);
+            $session->update(['status' => 'abandoned', 'context' => array_replace($session->context ?? [], ['recovery_cancelled' => true])]);
+            app(CartRecovery::class)->capture($session);
             $this->sender->send($session->conversation, 'Your order has been cancelled. Send "hi" any time to start again.');
 
             return true;

@@ -98,11 +98,12 @@ const features = [
     name: "Commerce",
     icon: StorefrontRounded,
     title: "From a message to an order.",
-    copy: "Sync product details, prices and availability with Meta in both directions. Turn WhatsApp carts into orders and track payments through delivery.",
+    copy: "Sync your Meta catalog, turn WhatsApp carts into orders and bring consented shoppers back with cart recovery. Connect website cart activity through a signed store integration.",
     bullets: [
       "Two-way Meta catalog sync with conflict review",
       "Locations, inventory and delivery zones",
       "India/Razorpay checkout and verified payment status",
+      "WhatsApp cart reminders and signed website connections",
     ],
   },
   {

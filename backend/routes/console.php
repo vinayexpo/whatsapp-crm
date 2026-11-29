@@ -1,8 +1,12 @@
 <?php
 
+use App\Jobs\ExpireStaleOrderSessions;
+use App\Jobs\RecoverCommerceCart;
 use App\Jobs\RunMetaAdsTask;
 use App\Jobs\SyncCommerceCatalog;
 use App\Jobs\VerifyCommercePayments;
+use App\Models\CartRecoveryAttempt;
+use App\Models\CommerceCart;
 use App\Models\CommerceSetting;
 use App\Models\PaidAdAccount;
 use App\Models\PaidAdCampaign;
@@ -15,6 +19,13 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('campaigns:dispatch')->everyMinute();
+Schedule::call(function () {
+    CommerceCart::where('status', 'active')->whereNotNull('consented_at')->whereNull('opted_out_at')
+        ->whereNotIn('id', CartRecoveryAttempt::select('commerce_cart_id'))
+        ->where('activity_at', '<=', now()->subMinutes(30))->where('activity_at', '>=', now()->subDays(7))
+        ->eachById(fn ($cart) => RecoverCommerceCart::dispatch($cart->id));
+})->name('commerce-cart-recovery')->everyFiveMinutes()->withoutOverlapping();
+Schedule::job(new ExpireStaleOrderSessions)->everyFiveMinutes()->withoutOverlapping();
 Schedule::call(function () {
     PaidAdCampaign::where('automation->enabled', true)->whereNotNull('remote_id')->eachById(fn ($c) => RunMetaAdsTask::dispatch('guard', $c->id, $c->company_id));
 })->name('meta-ads-spend-guard')->everyFiveMinutes()->withoutOverlapping();

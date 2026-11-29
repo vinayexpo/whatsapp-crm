@@ -28,6 +28,7 @@ export default [
   route("whatsapp-calling", "routes/whatsapp-calling.tsx"),
   route("commerce-branches", "routes/commerce-branches.tsx"),
   route("commerce", "routes/commerce.tsx"),
+  route("commerce-recovery", "routes/commerce-recovery.tsx"),
   route("commerce-payments", "routes/commerce-payments.tsx"),
   route("commerce-catalog", "routes/commerce-catalog.tsx"),
   route("commerce-orders", "routes/commerce-orders.tsx"),

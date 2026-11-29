@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Concerns\BelongsToCompany;
 use App\Concerns\HasUuid;
+use Database\Factories\ContactFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Contact extends Model
 {
-    /** @use HasFactory<\Database\Factories\ContactFactory> */
+    /** @use HasFactory<ContactFactory> */
     use BelongsToCompany, HasFactory, HasUuid, SoftDeletes;
 
     protected $fillable = [
@@ -38,6 +39,7 @@ class Contact extends Model
             'last_interaction_at' => 'datetime',
             'notes' => 'array',
             'purchases' => 'array',
+            'recovery_opted_out_at' => 'datetime',
         ];
     }
 

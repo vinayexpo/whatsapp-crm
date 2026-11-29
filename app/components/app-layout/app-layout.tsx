@@ -67,6 +67,7 @@ const NAV_ITEMS = [
   { label: "Voice Agents", to: "/voice-agents", icon: PhoneInTalkRoundedIcon, hideForAgent: true, commerceOnly: true },
   { label: "WhatsApp Calling", to: "/whatsapp-calling", icon: CallRoundedIcon, hideForAgent: true, commerceOnly: true },
   { label: "Commerce setup", to: "/commerce", icon: StorefrontRoundedIcon, hideForAgent: true, hideForStaff: true },
+  { label: "Cart recovery", to: "/commerce-recovery", icon: StorefrontRoundedIcon, hideForAgent: true, hideForStaff: true },
   { label: "Locations", to: "/commerce-branches", icon: StorefrontRoundedIcon, hideForAgent: true, hideForStaff: true },
   { label: "Catalog", to: "/commerce-catalog", icon: Inventory2RoundedIcon, hideForAgent: true },
   { label: "Orders", to: "/commerce-orders", icon: ReceiptLongRoundedIcon, hideForAgent: true },

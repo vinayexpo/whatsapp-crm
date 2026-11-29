@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\V1\ChatbotController;
 use App\Http\Controllers\Api\V1\ChatbotTrainingEntryController;
 use App\Http\Controllers\Api\V1\ChatMenuFlowController;
 use App\Http\Controllers\Api\V1\CommerceIntegrationController;
+use App\Http\Controllers\Api\V1\CommerceRecoveryController;
 use App\Http\Controllers\Api\V1\CommerceReportController;
 use App\Http\Controllers\Api\V1\CommerceSettingController;
 use App\Http\Controllers\Api\V1\CompanyAdminController;
@@ -63,6 +64,7 @@ use App\Http\Middleware\VerifyInternalServiceSecret;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('webhooks')->group(function () {
+    Route::post('/commerce/{uuid}', [CommerceRecoveryController::class, 'webhook'])->middleware('throttle:120,1');
     Route::get('/whatsapp', [WhatsAppWebhookController::class, 'verify']);
     Route::post('/whatsapp', [WhatsAppWebhookController::class, 'handle']);
     Route::get('/instagram', [InstagramWebhookController::class, 'verify']);
@@ -329,6 +331,11 @@ Route::prefix('v1')->group(function () {
         Route::put('/commerce/inventory/{inventory}', [InventoryController::class, 'update']);
 
         Route::get('/commerce/settings', [CommerceSettingController::class, 'show']);
+        Route::get('/commerce/recovery', [CommerceRecoveryController::class, 'index']);
+        Route::patch('/commerce/recovery', [CommerceRecoveryController::class, 'settings']);
+        Route::post('/commerce/stores', [CommerceRecoveryController::class, 'store']);
+        Route::patch('/commerce/stores/{uuid}', [CommerceRecoveryController::class, 'update']);
+        Route::delete('/commerce/stores/{uuid}', [CommerceRecoveryController::class, 'destroy']);
         Route::get('/commerce/overview', [CommerceIntegrationController::class, 'overview']);
         Route::post('/commerce/integrations/check', [CommerceIntegrationController::class, 'check']);
         Route::post('/commerce/orders/{order}/request-payment', [CommerceIntegrationController::class, 'requestPayment']);

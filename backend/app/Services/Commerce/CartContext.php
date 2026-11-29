@@ -150,6 +150,7 @@ class CartContext
             'step' => $step,
             'last_interaction_at' => now(),
         ]);
+        app(CartRecovery::class)->capture($this->session);
     }
 
     private function recalculateTotal(): void

@@ -4,13 +4,24 @@ namespace App\Models;
 
 use App\Concerns\BelongsToCompany;
 use App\Concerns\HasUuid;
+use App\Services\Commerce\CartRecovery;
+use Database\Factories\OrderSessionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class OrderSession extends Model
 {
-    /** @use HasFactory<\Database\Factories\OrderSessionFactory> */
+    protected static function booted(): void
+    {
+        static::updated(function (OrderSession $session) {
+            if ($session->wasChanged('order_id') && $session->order_id) {
+                app(CartRecovery::class)->capture($session);
+            }
+        });
+    }
+
+    /** @use HasFactory<OrderSessionFactory> */
     use BelongsToCompany, HasFactory, HasUuid;
 
     protected $fillable = [
