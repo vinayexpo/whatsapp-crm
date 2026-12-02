@@ -93,7 +93,7 @@ export function CampaignList({ campaigns }: { campaigns: Campaign[] }) {
                         color={STATUS_COLOR[campaign.status]}
                         sx={{ textTransform: "capitalize" }}
                       />
-                      {campaign.status === "completed" && campaign.failedCount > 0 && (
+                      {campaign.failedCount > 0 && (
                         <Chip
                           label={
                             campaign.failedCount >= campaign.recipientCount

@@ -25,6 +25,7 @@ use App\Services\ChatFlow\ChatMenuFlowEngine;
 use App\Services\Commerce\CommerceOrderEngine;
 use App\Services\Commerce\NativeCatalogCart;
 use App\Services\Commerce\Payments\WhatsAppPayPaymentService;
+use App\Services\Messaging\CampaignDeliveryFailure;
 use App\Services\Messaging\WhatsAppMediaDownloader;
 use App\Services\Notifications\NotificationDispatchService;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -367,27 +368,25 @@ class ProcessInboundWhatsAppMessage implements ShouldQueue
             return;
         }
 
-        $message->update(['status' => $newStatus]);
-
         // A message can be accepted by the initial API call (getting a real
         // external_message_id) and still be rejected asynchronously via this
         // status webhook -- e.g. error 131047 when the recipient falls
         // outside the 24-hour window. Propagate that failure back onto the
         // campaign recipient so it doesn't keep showing a stale "sent".
         if ($newStatus === 'failed') {
-            $errors = $status['errors'] ?? [];
-            $reason = $errors[0]['message'] ?? $errors[0]['title'] ?? null;
-            $details = $errors[0]['error_data']['details'] ?? null;
-
-            CampaignRecipient::query()->where('message_id', $message->id)->first()?->update([
-                'status' => 'failed',
-                'failure_reason' => trim(($reason ?? 'Message delivery failed.').($details ? " {$details}" : '')),
-            ]);
-        } elseif (in_array($newStatus, ['delivered', 'read'], true)) {
-            $this->applyCampaignRecipientStatus($message->id, $newStatus);
+            app(CampaignDeliveryFailure::class)->record($message, $status);
+        } else {
+            // A delayed "sent" acknowledgement must not hide a recorded failure.
+            if ($message->status === 'failed') {
+                return;
+            }
+            $message->update(['status' => $newStatus]);
+            if (in_array($newStatus, ['delivered', 'read'], true)) {
+                $this->applyCampaignRecipientStatus($message->id, $newStatus);
+            }
         }
 
-        MessageStatusUpdated::dispatch($message->load('conversation'));
+        MessageStatusUpdated::dispatch($message->fresh()->load('conversation'));
     }
 
     private function applyCampaignRecipientStatus(int $messageId, string $newStatus): void

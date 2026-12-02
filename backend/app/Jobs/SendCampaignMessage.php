@@ -4,13 +4,13 @@ namespace App\Jobs;
 
 use App\Events\ConversationCreated;
 use App\Events\ConversationUpdated;
+use App\Jobs\Concerns\NotifiesOnFailure;
 use App\Models\ApiConnection;
 use App\Models\Campaign;
 use App\Models\CampaignRecipient;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\WhatsappTemplate;
-use App\Jobs\Concerns\NotifiesOnFailure;
 use App\Services\Messaging\MessagingDriverResolver;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -19,7 +19,7 @@ use Throwable;
 
 class SendCampaignMessage implements ShouldQueue
 {
-    use Queueable, NotifiesOnFailure;
+    use NotifiesOnFailure, Queueable;
 
     public function __construct(public int $campaignRecipientId) {}
 
@@ -141,7 +141,8 @@ class SendCampaignMessage implements ShouldQueue
         }
 
         $message->update(['external_message_id' => $externalId]);
-        $recipient->update(['status' => 'sent', 'sent_at' => $message->sent_at]);
+        CampaignRecipient::whereKey($recipient->id)->where('status', 'pending')
+            ->update(['status' => 'sent', 'sent_at' => $message->sent_at]);
 
         ConversationUpdated::dispatch($conversation);
     }
@@ -245,7 +246,7 @@ class SendCampaignMessage implements ShouldQueue
         $templateName = $template?->name ?? 'this template';
 
         if (str_contains($reason, '132001')) {
-            return "Meta could not find \"{$templateName}\" (language: ".($template?->language ?? 'unknown').") on the sending WhatsApp number yet — 132001. This usually means the template is still under review or was created moments ago; open Templates, run Sync and retry once Meta shows it as approved.";
+            return "Meta could not find \"{$templateName}\" (language: ".($template?->language ?? 'unknown').') on the sending WhatsApp number yet — 132001. This usually means the template is still under review or was created moments ago; open Templates, run Sync and retry once Meta shows it as approved.';
         }
 
         return $reason;
