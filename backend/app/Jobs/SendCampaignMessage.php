@@ -14,6 +14,7 @@ use App\Models\WhatsappTemplate;
 use App\Services\Messaging\MessagingDriverResolver;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -204,6 +205,16 @@ class SendCampaignMessage implements ShouldQueue
             ];
         }
 
+        $buttons = collect($template->components ?? [])->firstWhere('type', 'BUTTONS');
+        foreach ($buttons['buttons'] ?? [] as $index => $button) {
+            if (strtoupper($button['type'] ?? '') === 'FLOW') {
+                $components[] = [
+                    'type' => 'button', 'sub_type' => 'flow', 'index' => (string) $index,
+                    'parameters' => [['type' => 'action', 'action' => ['flow_token' => 'campaign-'.$this->campaignRecipientId.'-button-'.$index]]],
+                ];
+            }
+        }
+
         return [
             'name' => $template->name,
             'language' => $template->language,
@@ -243,6 +254,21 @@ class SendCampaignMessage implements ShouldQueue
     private function describeSendFailure(Throwable $exception, ?WhatsappTemplate $template): string
     {
         $reason = $exception->getMessage();
+        if ($exception instanceof RequestException) {
+            $error = $exception->response->json('error');
+            if (is_array($error)) {
+                $reason = trim('Meta '.($error['code'] ?? $exception->response->status()).': '.($error['message'] ?? 'Request rejected.'));
+                $details = data_get($error, 'error_data.details');
+                if (is_string($details) && $details !== '') {
+                    $reason .= " Details: {$details}";
+                }
+                if (! empty($error['error_user_msg'])) {
+                    $reason .= ' '.$error['error_user_msg'];
+                }
+
+                return mb_strcut($reason, 0, 60000, 'UTF-8');
+            }
+        }
         $templateName = $template?->name ?? 'this template';
 
         if (str_contains($reason, '132001')) {
