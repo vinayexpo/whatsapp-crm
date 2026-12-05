@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Events\ConversationUpdated;
 use App\Events\MessageReceived;
 use App\Events\MessageStatusUpdated;
+use App\Jobs\Concerns\NotifiesOnFailure;
 use App\Models\ActivityLog;
 use App\Models\ApiConnection;
 use App\Models\CampaignRecipient;
@@ -15,17 +16,17 @@ use App\Models\InstagramStoryMention;
 use App\Models\Message;
 use App\Models\User;
 use App\Models\WebhookEvent;
-use App\Jobs\Concerns\NotifiesOnFailure;
 use App\Scopes\CompanyScope;
 use App\Services\Notifications\NotificationDispatchService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class ProcessInboundInstagramMessage implements ShouldQueue
 {
-    use Queueable, NotifiesOnFailure;
+    use NotifiesOnFailure, Queueable;
 
     public function __construct(public int $webhookEventId) {}
 
@@ -38,10 +39,15 @@ class ProcessInboundInstagramMessage implements ShouldQueue
 
         foreach (data_get($event->payload, 'entry', []) as $entry) {
             foreach (data_get($entry, 'messaging', []) as $messagingEvent) {
+                $connection = $this->resolveConnection(data_get($messagingEvent, 'recipient.id') ?? data_get($entry, 'id'));
                 if (data_get($messagingEvent, 'message.attachments.0.type') === 'story_mention') {
-                    $this->storeInboundStoryMention($messagingEvent);
+                    if ($connection) {
+                        $this->storeInboundStoryMention($messagingEvent, $connection);
+                    }
                 } elseif (data_get($messagingEvent, 'message.text')) {
-                    $this->storeInboundMessage($messagingEvent);
+                    if ($connection) {
+                        $this->storeInboundMessage($messagingEvent, $connection);
+                    }
                 }
 
                 if (data_get($messagingEvent, 'delivery') || data_get($messagingEvent, 'read')) {
@@ -51,7 +57,10 @@ class ProcessInboundInstagramMessage implements ShouldQueue
 
             foreach (data_get($entry, 'changes', []) as $change) {
                 if (data_get($change, 'field') === 'comments') {
-                    $this->storeInboundComment($change);
+                    $connection = $this->resolveConnection(data_get($entry, 'id'));
+                    if ($connection) {
+                        $this->storeInboundComment($change, $connection);
+                    }
                 }
             }
         }
@@ -59,7 +68,28 @@ class ProcessInboundInstagramMessage implements ShouldQueue
         $event->update(['processed_at' => now(), 'status' => 'processed']);
     }
 
-    private function storeInboundStoryMention(array $messagingEvent): void
+    private function resolveConnection(?string $accountId): ?ApiConnection
+    {
+        $connections = $accountId
+            ? ApiConnection::withoutGlobalScope(CompanyScope::class)
+                ->where('channel', 'instagram')
+                ->where('instagram_account_id', $accountId)
+                ->limit(2)->get()
+            : collect();
+
+        if ($connections->count() === 1) {
+            return $connections->first();
+        }
+
+        Log::warning('Instagram webhook account could not be uniquely matched', [
+            'instagram_account_id' => $accountId,
+            'webhook_event_id' => $this->webhookEventId,
+        ]);
+
+        return null;
+    }
+
+    private function storeInboundStoryMention(array $messagingEvent, ApiConnection $connection): void
     {
         $mentionId = data_get($messagingEvent, 'message.mid');
         $senderId = data_get($messagingEvent, 'sender.id');
@@ -75,7 +105,7 @@ class ProcessInboundInstagramMessage implements ShouldQueue
         $handle = '@ig_'.$senderId;
         $mediaId = data_get($messagingEvent, 'message.attachments.0.payload.url');
 
-        $companyId = ApiConnection::query()->where('channel', 'instagram')->value('company_id');
+        $companyId = $connection->company_id;
 
         $contact = Contact::withoutGlobalScope(CompanyScope::class)
             ->where('company_id', $companyId)
@@ -108,7 +138,7 @@ class ProcessInboundInstagramMessage implements ShouldQueue
         EvaluateAutomationFlows::dispatch(null, null, false, null, $mention->id);
     }
 
-    private function storeInboundComment(array $change): void
+    private function storeInboundComment(array $change, ApiConnection $connection): void
     {
         $commentId = data_get($change, 'value.id');
         $senderId = data_get($change, 'value.from.id');
@@ -125,7 +155,7 @@ class ProcessInboundInstagramMessage implements ShouldQueue
         $text = data_get($change, 'value.text', '');
         $mediaId = data_get($change, 'value.media.id');
 
-        $companyId = ApiConnection::query()->where('channel', 'instagram')->value('company_id');
+        $companyId = $connection->company_id;
 
         $contact = Contact::withoutGlobalScope(CompanyScope::class)
             ->where('company_id', $companyId)
@@ -159,7 +189,7 @@ class ProcessInboundInstagramMessage implements ShouldQueue
         EvaluateAutomationFlows::dispatch(null, null, false, $comment->id);
     }
 
-    private function storeInboundMessage(array $messagingEvent): void
+    private function storeInboundMessage(array $messagingEvent, ApiConnection $connection): void
     {
         $senderId = data_get($messagingEvent, 'sender.id');
         if (! $senderId) {
@@ -168,17 +198,9 @@ class ProcessInboundInstagramMessage implements ShouldQueue
 
         $handle = '@ig_'.$senderId;
 
-        $recipientId = data_get($messagingEvent, 'recipient.id');
-        $connection = ApiConnection::query()
-            ->where('channel', 'instagram')
-            ->when($recipientId, fn ($query) => $query->where('instagram_account_id', $recipientId))
-            ->orderByDesc('instagram_account_id')
-            ->first()
-            ?? ApiConnection::query()->where('channel', 'instagram')->first();
+        $companyId = $connection->company_id;
 
-        $companyId = $connection?->company_id;
-
-        [$conversation, $message, $isNewContact] = DB::transaction(function () use ($senderId, $handle, $messagingEvent, $companyId, $connection) {
+        [$conversation, $message, $isNewContact] = DB::transaction(function () use ($handle, $messagingEvent, $companyId, $connection) {
             $contact = Contact::withoutGlobalScope(CompanyScope::class)
                 ->where('company_id', $companyId)
                 ->where('handle', $handle)
@@ -313,7 +335,9 @@ class ProcessInboundInstagramMessage implements ShouldQueue
 
     public function failed(Throwable $e): void
     {
-        $companyId = ApiConnection::query()->where('channel', 'instagram')->value('company_id');
+        $payload = WebhookEvent::find($this->webhookEventId)?->payload;
+        $accountId = data_get($payload, 'entry.0.messaging.0.recipient.id') ?? data_get($payload, 'entry.0.id');
+        $companyId = $this->resolveConnection($accountId)?->company_id;
 
         $this->recordFailure($e, $companyId, $this->webhookEventId);
     }

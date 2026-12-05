@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Events\ConversationUpdated;
 use App\Events\MessageReceived;
+use App\Jobs\Concerns\NotifiesOnFailure;
 use App\Models\ApiConnection;
 use App\Models\AutomationFlow;
 use App\Models\Contact;
@@ -14,7 +15,6 @@ use App\Models\Message;
 use App\Models\Tag;
 use App\Models\User;
 use App\Models\WhatsappFlow;
-use App\Jobs\Concerns\NotifiesOnFailure;
 use App\Services\Messaging\MessagingDriverResolver;
 use App\Services\Notifications\NotificationDispatchService;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -25,7 +25,7 @@ use Throwable;
 
 class EvaluateAutomationFlows implements ShouldQueue
 {
-    use Queueable, NotifiesOnFailure;
+    use NotifiesOnFailure, Queueable;
 
     public function __construct(
         public ?int $conversationId,
@@ -237,7 +237,7 @@ class EvaluateAutomationFlows implements ShouldQueue
 
         $conversation->update(['last_message_at' => $message->sent_at]);
 
-        $connection = ApiConnection::query()->where('channel', 'instagram')->first();
+        $connection = ApiConnection::query()->where('channel', 'instagram')->where('company_id', $comment->company_id)->first();
         $externalId = $resolver->forConnection($connection)->send($message, $connection ?? new ApiConnection);
         $message->update(['external_message_id' => $externalId]);
 
@@ -294,7 +294,7 @@ class EvaluateAutomationFlows implements ShouldQueue
 
         $conversation->update(['last_message_at' => $message->sent_at]);
 
-        $connection = ApiConnection::query()->where('channel', 'instagram')->first();
+        $connection = ApiConnection::query()->where('channel', 'instagram')->where('company_id', $mention->company_id)->first();
         $externalId = $resolver->forConnection($connection)->send($message, $connection ?? new ApiConnection);
         $message->update(['external_message_id' => $externalId]);
 

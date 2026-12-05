@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
     $this->seed(PipelineStagesSeeder::class);
+    ApiConnection::factory()->create(['channel' => 'instagram', 'instagram_account_id' => '999']);
 });
 
 function inboundInstagramStoryMentionPayload(string $mentionId = 'ig_mention_1', string $senderId = '1234567890'): array

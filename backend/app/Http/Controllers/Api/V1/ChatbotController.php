@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Api\V1;
 use App\Concerns\PaginatesRequests;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ChatbotResource;
-use App\Models\Chatbot;
 use App\Models\ApiConnection;
+use App\Models\Chatbot;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -142,13 +142,20 @@ class ChatbotController extends Controller
 
         $connection = ApiConnection::query()->withoutGlobalScopes()->find($apiConnectionId);
 
+        if (! $connection || ! in_array($connection->channel, ['whatsapp', 'instagram'], true)) {
+            throw ValidationException::withMessages([
+                'apiConnectionId' => 'Select a WhatsApp or Instagram account belonging to this company.',
+            ]);
+        }
+
         $companyId = $chatbotCompanyId
             ?? auth()->user()?->company_id
             ?? $connection->company_id;
 
         if ($companyId !== null && (int) $connection->company_id !== (int) $companyId) {
             throw ValidationException::withMessages([
-                'apiConnectionId' => 'The selected WhatsApp account does not belong to this company.',
+                'apiConnectionId' => 'The selected messaging account does not belong to this company.',
             ]);
         }
-    }}
+    }
+}

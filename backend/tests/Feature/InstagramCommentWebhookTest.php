@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\ProcessInboundInstagramMessage;
+use App\Models\ApiConnection;
 use App\Models\Contact;
 use App\Models\InstagramComment;
 use App\Models\WebhookEvent;
@@ -8,6 +9,7 @@ use Database\Seeders\PipelineStagesSeeder;
 
 beforeEach(function () {
     $this->seed(PipelineStagesSeeder::class);
+    ApiConnection::factory()->create(['channel' => 'instagram', 'instagram_account_id' => '999']);
 });
 
 function inboundInstagramCommentPayload(string $commentId = 'ig_comment_1', string $senderId = '1234567890', string $text = 'Love this, price?'): array

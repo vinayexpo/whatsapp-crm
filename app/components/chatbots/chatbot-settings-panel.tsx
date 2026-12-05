@@ -28,7 +28,9 @@ export function ChatbotSettingsPanel({ chatbot, onUpdated, onDelete }: ChatbotSe
   const [generalFallbackEnabled, setGeneralFallbackEnabled] = useState(chatbot.generalFallbackEnabled);
   const [channels, setChannels] = useState<ChatbotChannel[]>(chatbot.channels ?? ["website"]);
   const [apiConnectionId, setApiConnectionId] = useState<string | null>(chatbot.apiConnectionId ?? null);
-  const [whatsappConnections, setWhatsappConnections] = useState<ApiConnection[]>([]);
+  const [connections, setConnections] = useState<ApiConnection[]>([]);
+  const [connectionsLoading, setConnectionsLoading] = useState(true);
+  const [connectionsError, setConnectionsError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,18 +39,21 @@ export function ChatbotSettingsPanel({ chatbot, onUpdated, onDelete }: ChatbotSe
     apiClient
       .listApiConnections()
       .then((connections) => {
-        setWhatsappConnections(
-          connections.filter((c) => c.channel === "whatsapp" && c.status === "connected"),
+        setConnections(
+          connections.filter((c) => ["whatsapp", "instagram"].includes(c.channel) && c.status === "connected"),
         );
       })
       .catch(() => {
-        // selector stays empty on failure
-      });
+        setConnectionsError(true);
+      })
+      .finally(() => setConnectionsLoading(false));
   }, []);
 
   function handleChannelsChange(_event: unknown, next: ChatbotChannel[]) {
     if (next.length > 0) {
       setChannels(next);
+      const selected = connections.find((connection) => connection.id === apiConnectionId);
+      if (selected && !next.includes(selected.channel as ChatbotChannel)) setApiConnectionId(null);
     }
   }
 
@@ -140,31 +145,47 @@ export function ChatbotSettingsPanel({ chatbot, onUpdated, onDelete }: ChatbotSe
 
       {(channels.includes("whatsapp") || channels.includes("instagram")) && (
         <Stack spacing={0.75}>
-          <Typography variant="subtitle2">{channels.includes("instagram") ? "Instagram account" : "WhatsApp account"}</Typography>
+          <Typography id="chatbot-account-label" variant="subtitle2">
+            {channels.includes("instagram") && channels.includes("whatsapp")
+              ? "Messaging account"
+              : channels.includes("instagram") ? "Instagram account" : "WhatsApp account"}
+          </Typography>
           <Select
             size="small"
             value={apiConnectionId ?? ""}
             onChange={(e) => setApiConnectionId(e.target.value === "" ? null : e.target.value)}
             displayEmpty
-            sx={{ maxWidth: 340 }}
+            disabled={connectionsLoading || connectionsError}
+            labelId="chatbot-account-label"
+            aria-describedby="chatbot-account-help"
+            sx={{ width: "100%", "& .MuiSelect-select": { whiteSpace: "normal" } }}
           >
             <MenuItem value="">
-              <em>All accounts (default)</em>
+              <em>All company accounts (default)</em>
             </MenuItem>
-            {(channels.includes("whatsapp")
-              ? whatsappConnections.filter((c) => c.channel === "whatsapp")
-              : whatsappConnections.filter((c) => c.channel === "instagram")
-            ).map((connection) => (
+            {apiConnectionId && !connections.some((connection) => connection.id === apiConnectionId && channels.includes(connection.channel as ChatbotChannel)) && (
+              <MenuItem value={apiConnectionId} disabled>Previously selected account (unavailable for these channels)</MenuItem>
+            )}
+            {connections.filter((connection) => channels.includes(connection.channel as ChatbotChannel)).map((connection) => (
               <MenuItem key={connection.id} value={connection.id}>
-                {connection.accountName} ({connection.identifier})
+                {connection.channel === "instagram" ? "Instagram" : "WhatsApp"}: {connection.accountName} ({connection.identifier})
               </MenuItem>
             ))}
           </Select>
-          <Typography variant="caption" sx={{ color: "text.secondary" }}>
+          <Typography id="chatbot-account-help" variant="caption" sx={{ color: "text.secondary" }}>
             {apiConnectionId
-              ? "Inbound messages to this account are answered by this bot. Other accounts fall back to the default bot."
-              : "Pick a specific account to give it its own chatbot, or leave empty to use this bot as the default for all accounts."}
+              ? "This bot answers messages to the selected account. Only your company's accounts are available."
+              : "Default for your company's accounts on the selected channels. Accounts with a dedicated chatbot use that bot instead."}
           </Typography>
+          {connectionsLoading && <Typography variant="caption">Loading company accounts…</Typography>}
+          {connectionsError && <Alert severity="error">Could not load company accounts. Reopen this chatbot to try again.</Alert>}
+          {!connectionsLoading && !connectionsError && channels.filter((channel) => channel !== "website").map((channel) => (
+            !connections.some((connection) => connection.channel === channel) && (
+              <Alert key={channel} severity="info">
+                No {channel === "instagram" ? "Instagram" : "WhatsApp"} account is connected for your company. Connect it in API Connections to receive messages and enable chatbot replies.
+              </Alert>
+            )
+          ))}
         </Stack>
       )}
 

@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\ProcessInboundInstagramMessage;
+use App\Models\ApiConnection;
 use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\Queue;
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->seed(PipelineStagesSeeder::class);
+    ApiConnection::factory()->create(['channel' => 'instagram', 'instagram_account_id' => 'page-id']);
 });
 
 function inboundInstagramPayload(string $senderId = '1234567890', string $text = 'Hi there', string $mid = 'ig_mid_ABC123'): array

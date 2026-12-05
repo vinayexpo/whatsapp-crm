@@ -4,8 +4,12 @@ use App\Models\ApiConnection;
 use App\Models\Chatbot;
 use App\Models\ChatbotTrainingEntry;
 use App\Models\Company;
+use App\Models\Conversation;
 use App\Models\User;
+use App\Services\Chatbot\OpenAiChatbotReplyService;
+use Database\Seeders\PipelineStagesSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Http\UploadedFile;
 
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -134,6 +138,30 @@ it('allows assigning a chatbot to a whatsapp api connection', function () {
         'name' => 'Account Two Bot',
         'api_connection_id' => $connection->id,
     ]);
+});
+
+it('allows selecting an instagram account owned by the chatbot company', function () {
+    $company = Company::factory()->create();
+    $user = User::factory()->create(['company_id' => $company->id]);
+    $user->assignRole('admin');
+    $connection = ApiConnection::factory()->connected()->create(['company_id' => $company->id, 'channel' => 'instagram', 'instagram_account_id' => 'company-ig']);
+    $chatbot = Chatbot::factory()->create(['company_id' => $company->id]);
+
+    $this->actingAs($user)->patchJson("/api/v1/chatbots/{$chatbot->uuid}", ['channels' => ['instagram'], 'apiConnectionId' => $connection->uuid])
+        ->assertOk()->assertJsonPath('data.apiConnectionId', $connection->uuid);
+});
+
+it('rejects another company instagram account on both create and update', function () {
+    $company = Company::factory()->create();
+    $user = User::factory()->create(['company_id' => $company->id]);
+    $user->assignRole('admin');
+    $connection = ApiConnection::factory()->connected()->create(['company_id' => Company::factory()->create()->id, 'channel' => 'instagram', 'instagram_account_id' => 'foreign-ig']);
+    $chatbot = Chatbot::factory()->create(['company_id' => $company->id]);
+    $this->actingAs($user)->postJson('/api/v1/chatbots', ['name' => 'Company bot', 'channels' => ['instagram'], 'apiConnectionId' => $connection->uuid])->assertJsonValidationErrors('apiConnectionId');
+    $this->actingAs($user)->patchJson("/api/v1/chatbots/{$chatbot->uuid}", ['apiConnectionId' => $connection->uuid])->assertJsonValidationErrors('apiConnectionId');
+    expect($chatbot->fresh()->api_connection_id)->toBeNull();
+
+    $this->actingAs($user)->getJson('/api/v1/api-connections')->assertOk()->assertJsonCount(0, 'data');
 });
 
 it('rejects assigning a chatbot to another company api connection', function () {
@@ -333,13 +361,13 @@ it('allows toggling general_fallback_enabled and it persists', function () {
 });
 
 it('branches the system prompt wording based on general_fallback_enabled', function () {
-    $this->seed(\Database\Seeders\PipelineStagesSeeder::class);
+    $this->seed(PipelineStagesSeeder::class);
 
     $strictChatbot = Chatbot::factory()->create(['general_fallback_enabled' => false]);
     $permissiveChatbot = Chatbot::factory()->create(['general_fallback_enabled' => true]);
-    $conversation = \App\Models\Conversation::factory()->create(['chatbot_id' => $strictChatbot->id]);
+    $conversation = Conversation::factory()->create(['chatbot_id' => $strictChatbot->id]);
 
-    $service = app(\App\Services\Chatbot\OpenAiChatbotReplyService::class);
+    $service = app(OpenAiChatbotReplyService::class);
     $buildMessages = new ReflectionMethod($service, 'buildMessages');
     $buildMessages->setAccessible(true);
 
@@ -367,7 +395,7 @@ it('generates candidate training entries from an uploaded text file', function (
     $manager = actingAsChatbotRole('manager');
     $chatbot = Chatbot::factory()->create();
 
-    $file = \Illuminate\Http\UploadedFile::fake()->createWithContent(
+    $file = UploadedFile::fake()->createWithContent(
         'faq.txt',
         'Our support hours are 9-5 Monday to Friday.'
     );
@@ -394,7 +422,7 @@ it('rejects generate requests with both file and text', function () {
     $manager = actingAsChatbotRole('manager');
     $chatbot = Chatbot::factory()->create();
 
-    $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('faq.txt', 'Some content.');
+    $file = UploadedFile::fake()->createWithContent('faq.txt', 'Some content.');
 
     $this->actingAs($manager)
         ->postJson("/api/v1/chatbots/{$chatbot->uuid}/training-entries/generate", [

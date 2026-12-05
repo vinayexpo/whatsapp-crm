@@ -98,7 +98,7 @@ export function CreateChatbotDialog({ open, onClose, onCreate }: CreateChatbotDi
                 displayEmpty
               >
                 <MenuItem value="">
-                  <em>All accounts (default)</em>
+                  <em>All company accounts (default)</em>
                 </MenuItem>
                 {whatsappConnections.map((connection) => (
                   <MenuItem key={connection.id} value={connection.id}>
