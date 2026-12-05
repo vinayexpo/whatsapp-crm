@@ -226,6 +226,10 @@ class EvaluateAutomationFlows implements ShouldQueue
             ['contact_id' => $contact->id, 'channel' => 'instagram'],
             ['company_id' => $comment->company_id, 'status' => 'open', 'unread_count' => 0],
         );
+        if ($conversation->company_id === null) {
+            $conversation->company_id = $comment->company_id;
+            $conversation->save();
+        }
 
         $message = Message::query()->create([
             'conversation_id' => $conversation->id,
@@ -283,6 +287,10 @@ class EvaluateAutomationFlows implements ShouldQueue
             ['contact_id' => $contact->id, 'channel' => 'instagram'],
             ['company_id' => $mention->company_id, 'status' => 'open', 'unread_count' => 0],
         );
+        if ($conversation->company_id === null) {
+            $conversation->company_id = $mention->company_id;
+            $conversation->save();
+        }
 
         $message = Message::query()->create([
             'conversation_id' => $conversation->id,

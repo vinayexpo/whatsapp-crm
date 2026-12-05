@@ -169,7 +169,7 @@ export function ConnectionCard({ connection, onToggle, onConnect, onSaveVerifyTo
         instagramAccountId: connection.channel === "instagram" ? instagramAccountId : undefined,
         twilioAccountSid: connection.channel === "voice" ? twilioAccountSid : undefined,
         twilioPhoneNumber: connection.channel === "voice" ? twilioPhoneNumber : undefined,
-        appSecret: connection.channel === "voice" ? undefined : appSecret,
+        appSecret: connection.channel === "voice" ? undefined : appSecret.trim() || undefined,
       });
       setDialogOpen(false);
     } catch (error) {
@@ -364,7 +364,7 @@ export function ConnectionCard({ connection, onToggle, onConnect, onSaveVerifyTo
                             {verifyTokenError}
                           </Typography>
                         )}
-                        {connection.channel === "whatsapp" && (
+                        {(connection.channel === "whatsapp" || connection.channel === "instagram") && (
                           <>
                             <Stack direction="row" sx={{ alignItems: "center", gap: 0.5, mt: 0.5 }}>
                               <TextField
@@ -377,7 +377,7 @@ export function ConnectionCard({ connection, onToggle, onConnect, onSaveVerifyTo
                                 placeholder={
                                   connection.hasAppSecret
                                     ? "Saved — paste a new value to replace it"
-                                    : "Only needed when this number belongs to a different Meta app"
+                                    : "Only needed when this account belongs to a different Meta app"
                                 }
                                 disabled={savingAppSecret}
                                 slotProps={{ input: { sx: { fontFamily: "monospace", fontSize: 13 } } }}

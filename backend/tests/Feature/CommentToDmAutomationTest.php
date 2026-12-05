@@ -30,7 +30,7 @@ function createInstagramComment(string $text = 'What is the price?'): array
 
 it('matches a comment-received flow with a keyword filter and sends an instagram dm', function () {
     Http::fake([
-        'graph.facebook.com/*' => Http::response(['messages' => [['id' => 'ig_dm_1']]], 200),
+        'graph.facebook.com/*' => Http::response(['message_id' => 'ig_dm_1'], 200),
     ]);
 
     [$company, $contact, $comment] = createInstagramComment('What is the price?');
@@ -62,7 +62,7 @@ it('matches a comment-received flow with a keyword filter and sends an instagram
 
     Http::assertSent(function ($request) {
         return str_contains($request->url(), 'graph.facebook.com')
-            && $request['to'] === '444555666';
+            && $request['recipient']['id'] === '444555666';
     });
 });
 
@@ -83,7 +83,7 @@ it('does not trigger a comment-received flow when the keyword is absent', functi
 
 it('matches a comment-received flow with no keyword against any comment text', function () {
     Http::fake([
-        'graph.facebook.com/*' => Http::response(['messages' => [['id' => 'ig_dm_2']]], 200),
+        'graph.facebook.com/*' => Http::response(['message_id' => 'ig_dm_2'], 200),
     ]);
 
     [$company, $contact, $comment] = createInstagramComment('Random comment');

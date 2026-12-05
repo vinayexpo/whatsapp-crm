@@ -4,12 +4,12 @@ namespace App\Jobs;
 
 use App\Events\ConversationUpdated;
 use App\Events\MessageReceived;
+use App\Jobs\Concerns\NotifiesOnFailure;
 use App\Models\ApiConnection;
 use App\Models\Chatbot;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\User;
-use App\Jobs\Concerns\NotifiesOnFailure;
 use App\Services\Chatbot\ChatbotReplyServiceInterface;
 use App\Services\Messaging\MessagingDriverResolver;
 use App\Services\Notifications\NotificationDispatchService;
@@ -20,7 +20,7 @@ use Throwable;
 
 class GenerateChatbotInstagramReply implements ShouldQueue
 {
-    use Queueable, NotifiesOnFailure;
+    use NotifiesOnFailure, Queueable;
 
     public function __construct(public int $conversationId, public int $messageId) {}
 
@@ -30,6 +30,18 @@ class GenerateChatbotInstagramReply implements ShouldQueue
         $inboundMessage = Message::query()->find($this->messageId);
 
         if (! $conversation || ! $inboundMessage || $conversation->channel !== 'instagram') {
+            return;
+        }
+
+        $connection = ApiConnection::query()
+            ->where('company_id', $conversation->company_id)
+            ->where('channel', 'instagram')
+            ->when($conversation->api_connection_id, fn ($query) => $query->whereKey($conversation->api_connection_id))
+            ->where('status', 'connected')
+            ->whereNotNull('access_token')
+            ->first();
+
+        if (! $connection || ! $connection->access_token || ! $connection->instagram_account_id) {
             return;
         }
 
@@ -65,9 +77,6 @@ class GenerateChatbotInstagramReply implements ShouldQueue
 
         $conversation->update(['last_message_at' => $outboundMessage->sent_at]);
 
-        $connection = $conversation->api_connection_id
-            ? ApiConnection::find($conversation->api_connection_id)
-            : ApiConnection::query()->where('channel', 'instagram')->where('company_id', $conversation->company_id)->first();
         $externalId = $resolver->forConnection($connection)->send($outboundMessage, $connection ?? new ApiConnection);
         $outboundMessage->update(['external_message_id' => $externalId]);
 

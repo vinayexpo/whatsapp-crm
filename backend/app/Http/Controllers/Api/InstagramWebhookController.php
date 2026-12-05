@@ -59,15 +59,43 @@ class InstagramWebhookController extends Controller
 
     private function hasValidSignature(Request $request): bool
     {
-        $secret = config('services.meta.app_secret');
+        $globalSecret = (string) config('services.meta.app_secret');
+        $connections = ApiConnection::query()->where('channel', 'instagram')->get();
 
-        if (empty($secret)) {
+        // Preserve the unconfigured development setup, but never accept an
+        // unsigned request once any Instagram app secret is configured.
+        if ($globalSecret === '' && ! $connections->contains(fn (ApiConnection $connection) => filled($connection->app_secret))) {
             return true;
         }
 
         $signature = $request->header('X-Hub-Signature-256', '');
-        $expected = 'sha256='.hash_hmac('sha256', $request->getContent(), $secret);
+        $accountIds = collect();
+        foreach ($request->input('entry', []) as $entry) {
+            $recipients = collect(data_get($entry, 'messaging', []))->pluck('recipient.id')->filter();
+            $accountIds = $accountIds->merge($recipients);
+            if ($recipients->isEmpty() || ! empty($entry['changes'])) {
+                $accountIds->push(data_get($entry, 'id'));
+            }
+        }
 
-        return hash_equals($expected, $signature);
+        $accountIds = $accountIds->filter()->unique();
+        $secrets = collect();
+        foreach ($accountIds as $accountId) {
+            $matches = $connections->where('instagram_account_id', (string) $accountId);
+            if ($matches->count() > 1) {
+                return false;
+            }
+            // Bind the signature to this account, rather than accepting any
+            // company's secret for another company's Instagram payload.
+            $secrets->push($matches->first()?->app_secret ?: $globalSecret);
+        }
+        if ($secrets->isEmpty()) {
+            $secrets->push($globalSecret);
+        }
+
+        return $secrets->every(fn (string $secret) => $secret !== '' && hash_equals(
+            'sha256='.hash_hmac('sha256', $request->getContent(), $secret),
+            $signature,
+        ));
     }
 }

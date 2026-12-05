@@ -88,7 +88,7 @@ it('does not route a story mention through the regular inbound message path', fu
 
 it('matches a story-mention flow and sends an instagram dm', function () {
     Http::fake([
-        'graph.facebook.com/*' => Http::response(['messages' => [['id' => 'ig_dm_mention_1']]], 200),
+        'graph.facebook.com/*' => Http::response(['message_id' => 'ig_dm_mention_1'], 200),
     ]);
 
     $company = Company::factory()->create();

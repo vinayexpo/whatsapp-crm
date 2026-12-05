@@ -7,6 +7,8 @@ use App\Models\Message;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use UnexpectedValueException;
 
 class GraphApiMessagingService implements OutboundMessageServiceInterface
 {
@@ -14,13 +16,25 @@ class GraphApiMessagingService implements OutboundMessageServiceInterface
     {
         $conversation = $message->conversation()->with('contact')->first();
 
-        $senderId = $conversation->channel === 'instagram'
-            ? $connection->instagram_account_id
-            : $connection->phone_number_id;
+        if ($conversation->channel === 'instagram') {
+            if ($template) {
+                throw ValidationException::withMessages(['message' => 'WhatsApp templates cannot be sent on Instagram.']);
+            }
 
-        $recipient = $conversation->channel === 'instagram'
-            ? Str::after($conversation->contact->handle, '@ig_')
-            : $conversation->contact->handle;
+            if ($connection->channel !== 'instagram' || (int) $connection->company_id !== (int) $conversation->company_id) {
+                throw ValidationException::withMessages(['message' => 'Select an Instagram connection belonging to this company.']);
+            }
+
+            if ($connection->status !== 'connected' || ! $connection->access_token || ! $connection->instagram_account_id) {
+                throw ValidationException::withMessages(['message' => 'Connect your Instagram account before sending messages.']);
+            }
+
+            return $this->sendInstagramMessage($message, $connection, Str::after($conversation->contact->handle, '@ig_'));
+        }
+
+        $senderId = $connection->phone_number_id;
+
+        $recipient = $conversation->contact->handle;
 
         $payload = [
             'messaging_product' => $conversation->channel,
@@ -120,14 +134,6 @@ class GraphApiMessagingService implements OutboundMessageServiceInterface
                 'id' => $mediaId,
                 'caption' => in_array($message->attachment_type, ['document', 'image', 'video'], true) ? $message->text : null,
             ]);
-        } elseif ($message->attachment_url && in_array($message->attachment_type, ['image', 'video'], true)) {
-            // Instagram has no equivalent media-upload endpoint here, so it
-            // must still pass a fetchable link.
-            $payload['type'] = $message->attachment_type;
-            $payload[$message->attachment_type] = [
-                'link' => $message->attachment_url,
-                'caption' => $message->text,
-            ];
         } else {
             $payload['text'] = ['body' => $message->text];
         }
@@ -137,6 +143,40 @@ class GraphApiMessagingService implements OutboundMessageServiceInterface
             ->throw();
 
         return $response->json('messages.0.id');
+    }
+
+    private function sendInstagramMessage(Message $message, ApiConnection $connection, string $recipient): string
+    {
+        $content = ['text' => $message->text];
+
+        if ($message->attachment_url) {
+            $type = $message->attachment_type;
+            if (! in_array($type, ['image', 'video', 'audio'], true)) {
+                throw ValidationException::withMessages(['message' => 'Instagram attachments must be an image, video, or audio file.']);
+            }
+
+            $content = ['attachment' => ['type' => $type, 'payload' => ['url' => $message->attachment_url]]];
+        }
+
+        // This integration uses Facebook Login and a Page access token. The
+        // token identifies the linked Page; the Instagram profile ID is used
+        // for inbound routing, not as the Page's Send API endpoint.
+        $version = config('services.meta.graph_version', 'v25.0');
+        $response = Http::withToken($connection->access_token)
+            ->connectTimeout(5)
+            ->timeout(30)
+            ->post("https://graph.facebook.com/{$version}/me/messages", [
+                'recipient' => ['id' => $recipient],
+                'message' => $content,
+            ])
+            ->throw();
+
+        $messageId = $response->json('message_id');
+        if (! is_string($messageId) || $messageId === '') {
+            throw new UnexpectedValueException('Meta did not return an Instagram message ID.');
+        }
+
+        return $messageId;
     }
 
     private function uploadMedia(UploadedFile $file, string $phoneNumberId, ApiConnection $connection): string

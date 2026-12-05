@@ -7,6 +7,9 @@ use App\Models\Company;
 use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Services\Chatbot\ChatbotReplyServiceInterface;
+use App\Services\Messaging\GraphApiMessagingService;
+use App\Services\Messaging\MessagingDriverResolver;
 use Database\Seeders\PipelineStagesSeeder;
 use Illuminate\Support\Facades\Http;
 
@@ -38,7 +41,7 @@ function createInstagramConversation(): array
 
 it('generates and sends an ai chatbot reply for an inbound instagram dm', function () {
     Http::fake([
-        'graph.facebook.com/*' => Http::response(['messages' => [['id' => 'ig_reply_1']]], 200),
+        'graph.facebook.com/*' => Http::response(['message_id' => 'ig_reply_1'], 200),
     ]);
 
     [$company, $conversation, $message] = createInstagramConversation();
@@ -56,8 +59,8 @@ it('generates and sends an ai chatbot reply for an inbound instagram dm', functi
     ]);
 
     (new GenerateChatbotInstagramReply($conversation->id, $message->id))->handle(
-        app(\App\Services\Chatbot\ChatbotReplyServiceInterface::class),
-        app(\App\Services\Messaging\MessagingDriverResolver::class),
+        app(ChatbotReplyServiceInterface::class),
+        app(MessagingDriverResolver::class),
     );
 
     $reply = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'outbound')->first();
@@ -69,9 +72,24 @@ it('generates and sends an ai chatbot reply for an inbound instagram dm', functi
 
     Http::assertSent(function ($request) {
         return str_contains($request->url(), 'graph.facebook.com')
-            && str_contains($request->url(), 'ig-account-1')
-            && $request['to'] === '555444333';
+            && str_ends_with($request->url(), '/me/messages')
+            && $request['recipient']['id'] === '555444333';
     });
+});
+
+it('does not generate or record a chatbot reply for a disconnected instagram account', function () {
+    Http::fake();
+    [$company, $conversation, $message] = createInstagramConversation();
+    Chatbot::factory()->create(['company_id' => $company->id, 'status' => 'active', 'channels' => ['instagram']]);
+    ApiConnection::factory()->create(['company_id' => $company->id, 'channel' => 'instagram', 'instagram_account_id' => 'company-ig', 'status' => 'disconnected']);
+
+    (new GenerateChatbotInstagramReply($conversation->id, $message->id))->handle(
+        app(ChatbotReplyServiceInterface::class),
+        app(MessagingDriverResolver::class),
+    );
+
+    expect(Message::where('conversation_id', $conversation->id)->where('direction', 'outbound')->count())->toBe(0);
+    Http::assertNothingSent();
 });
 
 it('does not generate a reply when no instagram-enabled chatbot is configured', function () {
@@ -84,8 +102,8 @@ it('does not generate a reply when no instagram-enabled chatbot is configured', 
     ]);
 
     (new GenerateChatbotInstagramReply($conversation->id, $message->id))->handle(
-        app(\App\Services\Chatbot\ChatbotReplyServiceInterface::class),
-        app(\App\Services\Messaging\MessagingDriverResolver::class),
+        app(ChatbotReplyServiceInterface::class),
+        app(MessagingDriverResolver::class),
     );
 
     expect(Message::query()->where('conversation_id', $conversation->id)->where('direction', 'outbound')->exists())->toBeFalse();
@@ -107,8 +125,8 @@ it('skips the chatbot reply when an automation flow already replied', function (
     ]);
 
     (new GenerateChatbotInstagramReply($conversation->id, $message->id))->handle(
-        app(\App\Services\Chatbot\ChatbotReplyServiceInterface::class),
-        app(\App\Services\Messaging\MessagingDriverResolver::class),
+        app(ChatbotReplyServiceInterface::class),
+        app(MessagingDriverResolver::class),
     );
 
     expect(Message::query()->where('conversation_id', $conversation->id)->where('direction', 'outbound')->count())->toBe(1);
@@ -116,7 +134,7 @@ it('skips the chatbot reply when an automation flow already replied', function (
 
 it('sends the raw instagram sender id, not the @ig_ prefixed handle, as the graph api recipient', function () {
     Http::fake([
-        'graph.facebook.com/*' => Http::response(['messages' => [['id' => 'ig_out_1']]], 200),
+        'graph.facebook.com/*' => Http::response(['message_id' => 'ig_out_1'], 200),
     ]);
 
     $company = Company::factory()->create();
@@ -142,9 +160,9 @@ it('sends the raw instagram sender id, not the @ig_ prefixed handle, as the grap
         'instagram_account_id' => 'ig-account-9',
     ]);
 
-    app(\App\Services\Messaging\GraphApiMessagingService::class)->send($message, $connection);
+    app(GraphApiMessagingService::class)->send($message, $connection);
 
     Http::assertSent(function ($request) {
-        return $request['to'] === '9988776655';
+        return $request['recipient']['id'] === '9988776655';
     });
 });
