@@ -98,6 +98,14 @@ it('handles zero and three-decimal currencies and rejects private destinations',
     expect(fn () => (new ExternalStoreCatalog)->request('127.0.0.1'))->toThrow(ValidationException::class);
 });
 
+it('never publishes draft Shopify products into the local or Meta catalog', function () {
+    Http::fakeSequence()->push(['data' => ['shop' => ['currencyCode' => 'INR'], 'productVariants' => ['nodes' => [
+        ['id' => 'gid://shopify/ProductVariant/2', 'product' => ['status' => 'DRAFT', 'title' => 'Unannounced product']],
+    ], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]]);
+    (new TestExternalCatalog)->page($this->store);
+    expect(Product::count())->toBe(0);
+});
+
 it('accepts signed WooCommerce paid orders with cumulative refunds and persists no unpaid revenue', function () {
     $this->store->update(['provider' => 'woocommerce']);
     $order = ['id' => 81, 'status' => 'processing', 'date_paid' => now()->toDateTimeString(), 'date_modified_gmt' => now()->format('Y-m-d\TH:i:s'), 'total' => '100.00', 'currency' => 'INR', 'refunds' => [['total' => '-25.00']]];

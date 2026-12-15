@@ -45,6 +45,11 @@ class ExternalStoreCatalog
             $currency = $response['data']['shop']['currencyCode'];
             foreach ($response['data']['productVariants']['nodes'] as $variant) {
                 $p = $variant['product'];
+                // Unpublished source products must not leak into a public Meta catalog.
+                // Previously imported items are withdrawn by the completed-run reconciliation below.
+                if ($p['status'] !== 'ACTIVE') {
+                    continue;
+                }
                 $id = basename($variant['id']);
                 $this->product($store, $id, [
                     'name' => $p['title'].($variant['title'] === 'Default Title' ? '' : ' — '.$variant['title']),
@@ -68,6 +73,9 @@ class ExternalStoreCatalog
                 $response = $request->get('https://'.$host.'/wp-json/wc/v3/products/'.$parent['id'].'/variations', ['per_page' => 50, 'page' => $cursor['variant_page'] ?? 1])->throw();
                 $items = $response->json();
                 foreach ($items as $v) {
+                    if (($v['status'] ?? '') !== 'publish') {
+                        continue;
+                    }
                     $title = implode(' / ', array_column($v['attributes'] ?? [], 'option'));
                     $this->wooProduct($store, $v + ['name' => $parent['name'].' — '.$title, 'images' => isset($v['image']) ? [$v['image']] : $parent['images'], 'permalink' => $parent['permalink']], $config['currency'] ?? 'INR', $cursor['started_at']);
                 }
@@ -80,7 +88,7 @@ class ExternalStoreCatalog
                 }
                 $more = true;
             } else {
-                $response = $request->get('https://'.$host.'/wp-json/wc/v3/products', ['per_page' => 25, 'page' => $cursor['page'] ?? 1])->throw();
+                $response = $request->get('https://'.$host.'/wp-json/wc/v3/products', ['per_page' => 25, 'page' => $cursor['page'] ?? 1, 'status' => 'publish'])->throw();
                 foreach ($response->json() as $p) {
                     if ($p['type'] === 'variable') {
                         $parents[] = array_intersect_key($p, array_flip(['id', 'name', 'images', 'permalink']));
