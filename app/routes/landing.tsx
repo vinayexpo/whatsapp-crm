@@ -98,7 +98,7 @@ const features = [
     name: "Commerce",
     icon: StorefrontRounded,
     title: "From a message to an order.",
-    copy: "Sync your Meta catalog, turn WhatsApp carts into orders and bring consented shoppers back with cart recovery. Connect website cart activity through a signed store integration.",
+    copy: "Import Shopify and WooCommerce products into your Meta catalog, recover consented carts on WhatsApp and connect tracked campaign clicks to paid orders and revenue.",
     bullets: [
       "Two-way Meta catalog sync with conflict review",
       "Locations, inventory and delivery zones",

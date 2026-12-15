@@ -266,7 +266,8 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
     isCallMode ||
     ((messageMode === "template"
       ? Boolean(selectedTemplate) &&
-        (selectedTemplate?.variables ?? []).every((v) => templateVariableValues[v]?.trim())
+        (selectedTemplate?.variables ?? []).every((v) => templateVariableValues[v]?.trim()) &&
+        (selectedTemplate?.components.find(c => c.type === "BUTTONS")?.buttons ?? []).every((b, i) => b.type !== "URL" || !b.url?.includes("{{1}}") || templateVariableValues[`button_${i}`]?.trim())
       : message.trim().length > 0) &&
       (!attachmentEnabled ||
         (attachmentSource === "url" ? attachmentUrl.trim().length > 0 : attachmentFile !== null)));
@@ -559,6 +560,12 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
                         ))}
                       </Stack>
                     )}
+                    {selectedTemplate.components.find(c => c.type === "BUTTONS")?.buttons?.map((button, index) => button.type === "URL" && button.url?.includes("{{1}}") ? (
+                      <TextField key={`button-${index}`} label={`URL button ${index + 1} suffix`} fullWidth size="small"
+                        value={templateVariableValues[`button_${index}`] ?? ""}
+                        onChange={e => setTemplateVariableValues(prev => ({ ...prev, [`button_${index}`]: e.target.value }))}
+                        helperText={`Approved URL: ${button.url}. For tracked links, use the suffix generated in Analytics.`} required />
+                    ) : null)}
                   </>
                 )}
               </Stack>

@@ -131,6 +131,7 @@ class CampaignController extends Controller
             'scheduledAt' => ['nullable', 'date'],
             'templateId' => ['nullable', 'string'],
             'templateVariables' => ['nullable', 'array'],
+            'templateVariables.*' => ['nullable', 'string', 'max:2000'],
             'voiceAgentId' => ['nullable', 'string', 'prohibits:whatsappCallFlowId'],
             'whatsappCallFlowId' => ['nullable', 'string', 'prohibits:voiceAgentId'],
         ]);

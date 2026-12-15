@@ -405,10 +405,10 @@ const existingIndustries: Industry[] = [
       "Connect support staff and commerce settings.",
     ],
     boundary:
-      "Configure catalog, inventory, delivery and payments for your store. Cart recovery requires consent, an approved WhatsApp template and an enabled integration. Shopify and custom stores need a server adapter; a classic WooCommerce connector is included.",
+      "Connect Shopify or WooCommerce to import products and variants into your Meta catalog. Cart recovery requires consent, an approved WhatsApp template and an enabled integration. Custom websites use signed server events.",
     faq: [
       "Will it automatically sync with my existing online store?",
-      "Native WhatsApp carts support consent-based reminders. Website recovery uses signed cart and checkout events, with a classic WooCommerce connector and server integration instructions for Shopify and custom websites. Store setup and customer consent must be verified before enabling reminders. External product and order imports remain separate.",
+      "Shopify and WooCommerce connections import products, prices and availability, with native product and order webhooks. WhatsApp and website carts support consent-based reminders. Tracked links connect paid orders and refunds to campaign reports. Store credentials, checkout consent and attribution capture must be configured and tested; full external order management remains in your store.",
     ],
   },
 ];

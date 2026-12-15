@@ -13,11 +13,13 @@ import Typography from "@mui/material/Typography";
 import Paper from "@mui/material/Paper";
 import Divider from "@mui/material/Divider";
 import CircularProgress from "@mui/material/CircularProgress";
+import Switch from "@mui/material/Switch";
+import FormControlLabel from "@mui/material/FormControlLabel";
 import InsertDriveFileRoundedIcon from "@mui/icons-material/InsertDriveFileRounded";
 import AutoAwesomeRounded from "@mui/icons-material/AutoAwesomeRounded";
 import { TemplateAiPanel } from "./template-ai-panel";
 import { apiClient, ApiError } from "~/utils/api-client";
-import type { WhatsappTemplate } from "~/data/types";
+import type { WhatsappTemplate, WhatsappTemplateComponent } from "~/data/types";
 
 interface TemplateBuilderDialogProps {
   open: boolean;
@@ -64,10 +66,21 @@ export function TemplateBuilderDialog({
   const [footerText, setFooterText] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [buttonEnabled, setButtonEnabled] = useState(false);
+  const [buttonText, setButtonText] = useState("Complete order");
+  const [buttonUrl, setButtonUrl] = useState("");
+  const [buttonExample, setButtonExample] = useState("");
+  const originalButtons = template?.components?.find(c => c.type === "BUTTONS")?.buttons ?? [];
+  const preserveButtons = originalButtons.length > 1 || originalButtons.some(b => b.type !== "URL");
 
   useEffect(() => {
     if (!open) return;
     setAiOpen(aiFirst);
+    const button = template?.components?.find(c => c.type === "BUTTONS")?.buttons?.[0];
+    setButtonEnabled(button?.type === "URL");
+    setButtonText(button?.text ?? "Complete order");
+    setButtonUrl(button?.url ?? "");
+    setButtonExample(button?.example?.[0] ?? "");
     const existingVariables = Array.from(
       new Set(Array.from((template?.body ?? "").matchAll(/\{\{\s*(\w+)\s*\}\}/g)).map((m) => m[1])),
     );
@@ -135,7 +148,7 @@ export function TemplateBuilderDialog({
   }
 
   function buildComponents() {
-    const components = [];
+    const components: WhatsappTemplateComponent[] = [];
     if (headerFormat === "TEXT" && headerText.trim()) {
       components.push({ type: "HEADER" as const, format: "TEXT" as const, text: headerText.trim() });
     } else if (headerFormat !== "NONE" && headerFormat !== "TEXT" && headerHandle) {
@@ -153,15 +166,20 @@ export function TemplateBuilderDialog({
         : {}),
     });
     if (footerText.trim()) components.push({ type: "FOOTER" as const, text: footerText.trim() });
+    if (preserveButtons) components.push({ type: "BUTTONS", buttons: originalButtons });
+    else if (buttonEnabled) components.push({ type: "BUTTONS", buttons: [{ type: "URL", text: buttonText.trim(), url: buttonUrl.trim(), ...(buttonUrl.includes("{{1}}") ? { example: [buttonExample.trim()] } : {}) }] });
     return components;
   }
 
   const headerNeedsUpload =
     headerFormat !== "NONE" && headerFormat !== "TEXT" && !headerHandle && !hasExistingMediaHeader;
+  const httpsUrl = (value: string) => { try { const u = new URL(value); return u.protocol === "https:" && !u.username && !u.password; } catch { return false; } };
+  const buttonInvalid = !preserveButtons && buttonEnabled && (!buttonText.trim() || buttonText.trim().length > 25 || !httpsUrl(buttonUrl) ||
+    (/\{\{/.test(buttonUrl) && (!buttonUrl.endsWith("{{1}}") || (buttonUrl.match(/\{\{/g)?.length ?? 0) !== 1 || !httpsUrl(buttonExample))));
 
   async function handleSave() {
     if (
-      !bodyText.trim() ||
+      buttonInvalid || !bodyText.trim() ||
       !name.trim() ||
       headerNeedsUpload ||
       uploadingHeader ||
@@ -334,6 +352,16 @@ export function TemplateBuilderDialog({
               onChange={(e) => setFooterText(e.target.value)}
               fullWidth
             />
+            {preserveButtons ? <Alert severity="info">Existing template buttons are preserved when saving.</Alert> : <Stack spacing={1.5}>
+              <FormControlLabel control={<Switch checked={buttonEnabled} onChange={(_, checked) => setButtonEnabled(checked)} />} label="Add a website button" />
+              {buttonEnabled && <>
+                <TextField fullWidth label="Button text" value={buttonText} onChange={e => setButtonText(e.target.value)} slotProps={{ htmlInput: { maxLength: 25 } }} />
+                <TextField fullWidth label="Button URL" value={buttonUrl} onChange={e => setButtonUrl(e.target.value)} helperText="HTTPS only. For recovery or tracked campaigns, use this site's /api/r/{{1}} URL." />
+                <Button size="small" sx={{ alignSelf: "start" }} onClick={() => { const origin = window.location.protocol === "https:" ? window.location.origin : "https://creativeconnects.web.id"; setButtonUrl(`${origin}/api/r/{{1}}`); setButtonExample(""); setCategory("marketing"); }}>Use tracked checkout URL</Button>
+                {buttonUrl.includes("{{1}}") && <TextField fullWidth label="Example button URL" value={buttonExample} onChange={e => setButtonExample(e.target.value)} helperText="Paste a full tracked link from Analytics for Meta review. The real suffix is supplied when sending." />}
+                {buttonInvalid && <Typography variant="body2" color="error">Enter a button label, valid HTTPS URL and a full example for a dynamic URL.</Typography>}
+              </>}
+            </Stack>}
             {variables.length > 0 && (
               <Stack spacing={1.5}>
                 <Typography variant="subtitle2">Sample values for Meta review</Typography>
@@ -430,6 +458,7 @@ export function TemplateBuilderDialog({
           onClick={handleSave}
           disabled={
             saving ||
+            buttonInvalid ||
             uploadingHeader ||
             !name.trim() ||
             !bodyText.trim() ||

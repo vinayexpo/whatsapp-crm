@@ -45,6 +45,16 @@ it('parses Meta money into minor units', function () {
     Http::fake(['graph.facebook.com/*' => Http::response(['data' => [['id' => '1', 'retailer_id' => 'sku', 'name' => 'Camera', 'price' => '12.99 INR', 'currency' => 'INR']]])]);
     expect((new GraphApiCatalogService)->fetchProducts($connection, '123')[0]['price_minor'])->toBe(1299);
 });
+
+it('keeps zero and three decimal store prices intact when sending to Meta', function () {
+    $connection = ApiConnection::factory()->connected()->create(['company_id' => Company::factory()->create()->id]);
+    Http::fake(['graph.facebook.com/*' => Http::response(['handles' => ['batch-1']])]);
+    $api = new GraphApiCatalogService;
+    $api->pushProduct($connection, '123', ['retailer_id' => 'yen', 'name' => 'Camera', 'price_minor' => 1299, 'currency' => 'JPY']);
+    $api->pushProduct($connection, '123', ['retailer_id' => 'dinar', 'name' => 'Camera', 'price_minor' => 1234, 'currency' => 'KWD']);
+    Http::assertSent(fn ($r) => json_decode($r['requests'], true)[0]['data']['price'] === '1299 JPY');
+    Http::assertSent(fn ($r) => json_decode($r['requests'], true)[0]['data']['price'] === '1.234 KWD');
+});
 it('submits upserts with company currency and rejects missing batch handles', function () {
     $connection = ApiConnection::factory()->connected()->create(['company_id' => Company::factory()->create()->id]);
     Http::fake(['graph.facebook.com/*' => Http::response(['handles' => ['batch-1']])]);

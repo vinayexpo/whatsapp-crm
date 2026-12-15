@@ -3,6 +3,7 @@
 namespace App\Services\Catalog;
 
 use App\Models\ApiConnection;
+use App\Services\Commerce\CommerceMoney;
 use Illuminate\Support\Facades\Http;
 
 class GraphApiCatalogService implements CatalogSyncServiceInterface
@@ -31,7 +32,7 @@ class GraphApiCatalogService implements CatalogSyncServiceInterface
                     'brand' => $item['brand'] ?? null,
                     'name' => $item['name'] ?? '',
                     'description' => $item['description'] ?? null,
-                    'price_minor' => $this->parsePriceMinor($item['price'] ?? null),
+                    'price_minor' => $this->parsePriceMinor($item['price'] ?? null, $item['currency'] ?? (explode(' ', trim($item['price'] ?? '0 INR'))[1] ?? 'INR')),
                     'availability' => $this->normalizeAvailability($item['availability'] ?? null),
                     'image_url' => $item['image_url'] ?? null,
                     'product_url' => $item['url'] ?? null,
@@ -66,7 +67,7 @@ class GraphApiCatalogService implements CatalogSyncServiceInterface
                         'retailer_id' => $item['retailer_id'],
                         'name' => $item['name'],
                         'description' => $item['description'] ?? '',
-                        'price' => number_format($item['price_minor'] / 100, 2, '.', '').' '.($item['currency'] ?? 'INR'),
+                        'price' => CommerceMoney::decimal($item['price_minor'], $item['currency'] ?? 'INR').' '.($item['currency'] ?? 'INR'),
                         'brand' => $item['brand'] ?? '',
                         'availability' => $this->denormalizeAvailability($item['availability'] ?? 'in_stock'),
                         'image_url' => $item['image_url'] ?? '',
@@ -98,7 +99,7 @@ class GraphApiCatalogService implements CatalogSyncServiceInterface
         return 'https://graph.facebook.com/'.config('services.meta.graph_version', 'v25.0');
     }
 
-    private function parsePriceMinor(?string $price): int
+    private function parsePriceMinor(?string $price, string $currency): int
     {
         if (! $price) {
             return 0;
@@ -108,7 +109,7 @@ class GraphApiCatalogService implements CatalogSyncServiceInterface
 
         $amount = preg_replace('/[^0-9.\-]/', '', (string) $amount);
 
-        return (int) round((float) $amount * 100);
+        return CommerceMoney::minor($amount, $currency);
     }
 
     private function normalizeAvailability(?string $availability): string

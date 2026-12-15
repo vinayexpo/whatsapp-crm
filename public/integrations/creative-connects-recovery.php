@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Creative Connects Cart Recovery
  * Description: Signed cart and order events for classic WooCommerce checkout.
- * Version: 1.0.0
+ * Version: 2.0.0
  * Requires Plugins: woocommerce
  */
 defined('ABSPATH') || exit;
@@ -80,6 +80,8 @@ add_action('woocommerce_checkout_update_order_review', function ($posted) {
 });
 add_action('woocommerce_checkout_create_order', function ($order) {
     $id = WC()->session?->get('cc_recovery_cart_id'); if ($id) $order->update_meta_data('_cc_recovery_cart_id',$id);
+    $click = WC()->session?->get('cc_attribution_click');
+    if (is_array($click) && ($click['until'] ?? 0) > time()) $order->update_meta_data('_cc_click', $click['id']);
 }, 10, 1);
 add_action('woocommerce_checkout_order_created', function ($order) {
     $id = $order->get_meta('_cc_recovery_cart_id'); if ($id) ccr_queue_event('checkout.completed',$id);
@@ -88,8 +90,28 @@ add_action('woocommerce_checkout_order_created', function ($order) {
 });
 add_action('woocommerce_payment_complete', function ($order_id) {
     $order = wc_get_order($order_id); $id = $order ? $order->get_meta('_cc_recovery_cart_id') : null;
-    if ($id) ccr_queue_event('order.paid',$id);
+    if ($order) ccr_paid_event($order, $id ?: 'order-'.$order->get_id());
 });
+function ccr_paid_event($order, $cart_id) {
+    ccr_queue_event('order.paid', $cart_id, ['order_id'=>(string)$order->get_id(), 'total'=>(int)round((float)$order->get_total() * (10 ** wc_get_price_decimals())),
+        'refunded_total'=>(int)round((float)$order->get_total_refunded() * (10 ** wc_get_price_decimals())),
+        'currency'=>$order->get_currency(), 'click_id'=>$order->get_meta('_cc_click') ?: null]);
+}
+add_action('woocommerce_order_refunded', function ($order_id) {
+    $order = wc_get_order($order_id); if ($order) ccr_paid_event($order, $order->get_meta('_cc_recovery_cart_id') ?: 'order-'.$order_id);
+}, 10, 1);
+add_action('template_redirect', function () {
+    if (!function_exists('WC') || !WC()->session) return;
+    $click = sanitize_text_field(wp_unslash($_GET['cc_click'] ?? ''));
+    if (preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i', $click)) {
+        WC()->session->set_customer_session_cookie(true);
+        WC()->session->set('cc_attribution_click', ['id'=>$click, 'until'=>time()+30*DAY_IN_SECONDS]);
+    }
+}, 5);
+add_action('woocommerce_store_api_checkout_update_order_from_request', function ($order) {
+    $click = WC()->session?->get('cc_attribution_click');
+    if (is_array($click) && ($click['until'] ?? 0) > time()) $order->update_meta_data('_cc_click', $click['id']);
+}, 10, 1);
 add_action('template_redirect', function () {
     if (empty($_GET['cc_restore']) || !function_exists('WC') || !WC()->cart) return;
     $token = sanitize_text_field(wp_unslash($_GET['cc_restore'])); if (!preg_match('/^[a-f0-9]{48}$/',$token)) return;

@@ -82,8 +82,8 @@ class CartRecovery
             if (! $connection?->access_token || $connection->company_id !== $cart->company_id || $connection->status !== 'connected' || $connection->channel !== 'whatsapp' || ! $template) {
                 return;
             }
-            if (preg_match_all('/\{\{\s*(\d+)\s*\}\}/', $template->body, $matches) !== 1 || $matches[1] !== ['1'] ||
-                collect($template->components ?? [])->contains(fn ($c) => ! in_array(strtoupper($c['type'] ?? ''), ['BODY', 'FOOTER'], true))) {
+            $layout = app(RecoveryTemplate::class);
+            if (! $layout->valid($template) || ($session && $layout->button($template))) {
                 return;
             }
             if (! preg_match('/^\+?[1-9][0-9]{7,14}$/', $cart->phone ?? '')) {
@@ -105,6 +105,10 @@ class CartRecovery
             $value = $session ? 'Reply RESUME CART to review your items. Prices and availability are checked at checkout.' : $cart->checkout_url;
             if (! $value) {
                 return;
+            }
+            $link = ! $session ? app(MarketingAttribution::class)->link($cart->company_id, $value, null, $cart->id) : null;
+            if ($link) {
+                $value = url('/api/r/'.$link->token);
             }
             // Per-customer 24h cap, serialized with the company settings row.
             CommerceSetting::whereKey($settings->id)->lockForUpdate()->first();
@@ -130,7 +134,7 @@ class CartRecovery
             $message = Message::create(['conversation_id' => $conversation->id, 'direction' => 'outbound', 'text' => preg_replace_callback('/\{\{\s*1\s*\}\}/', fn () => $value, $template->body), 'status' => 'failed', 'sent_at' => now()]);
             $attempt = CartRecoveryAttempt::create(['commerce_cart_id' => $cart->id, 'status' => 'sending', 'message_id' => $message->id]);
             // Commit the send claim before crossing the provider boundary. A crash must not resend it.
-            DB::afterCommit(function () use ($cart, $settings, $attempt, $message, $connection, $template, $value, $conversation) {
+            DB::afterCommit(function () use ($cart, $settings, $attempt, $message, $connection, $template, $value, $conversation, $layout, $link) {
                 $fresh = $cart->fresh();
                 if (! $fresh || $fresh->status !== 'active' || $fresh->opted_out_at || empty($settings->fresh()?->settings['recovery']['enabled']) ||
                     $conversation->contact()->first()?->recovery_opted_out_at) {
@@ -140,7 +144,7 @@ class CartRecovery
                 }
                 try {
                     $external = app(MessagingDriverResolver::class)->forConnection($connection)->send($message, $connection, [
-                        'name' => $template->name, 'language' => $template->language, 'components' => [['type' => 'body', 'parameters' => [['type' => 'text', 'text' => $value]]]],
+                        'name' => $template->name, 'language' => $template->language, 'components' => $layout->components($template, $value, $link?->token),
                     ]);
                     $message->update(['external_message_id' => $external, 'status' => 'sent', 'sent_at' => now()]);
                     $attempt->update(['status' => 'sent']);

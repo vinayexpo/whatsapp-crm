@@ -23,7 +23,8 @@ import RefreshRounded from "@mui/icons-material/RefreshRounded";
 import { AppLayout } from "~/components/app-layout/app-layout";
 import { RoleGuard } from "~/components/role-guard/role-guard";
 import { apiRequest } from "~/utils/api-client";
-type Store = {
+import { StoreIntegrationPanel, type IntegratedStore } from "~/components/commerce/store-integration-panel";
+type Store = IntegratedStore & {
   uuid: string;
   name: string;
   provider: string;
@@ -381,8 +382,8 @@ export default function CommerceRecovery() {
                     Store connections
                   </Typography>
                   <Typography color="text.secondary" sx={{ mt: 1, mb: 3 }}>
-                    Shopify, WooCommerce and custom websites connect through the signed server API. A connection becomes
-                    active when its first valid event arrives; adding a store does not install a store app.
+                    Connect Shopify or WooCommerce APIs to import products and install native webhooks. Custom websites
+                    use signed server events. Checkout consent and store credentials must be configured before enabling recovery.
                   </Typography>
                   <Stack spacing={2}>
                     {data.stores.map((s) => (
@@ -439,6 +440,7 @@ export default function CommerceRecovery() {
                             </Button>
                           </Stack>
                         </Stack>
+                        <StoreIntegrationPanel store={s} onChange={load} />
                       </Paper>
                     ))}
                   </Stack>
@@ -544,9 +546,9 @@ export default function CommerceRecovery() {
                       “RESUME CART” to return. Unsent WhatsApp carts are not visible to this application.
                     </Typography>
                     <Typography>
-                      Shopify requires a server app or middleware to validate Shopify webhooks, collect customer consent
-                      and forward normalized events. WooCommerce requires equivalent server hooks or a plugin; its
-                      standard order webhooks do not capture anonymous cart activity.
+                      Save API credentials above for native product and order sync. Shopify checkout events require
+                      customer-data access and explicit reminder consent. Install the WooCommerce connector for anonymous
+                      cart activity; standard order webhooks alone cannot capture it. Custom websites can use the signed API.
                     </Typography>
                     <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1 }}>
                       <Button component="a" href="/integrations/commerce-recovery.md" target="_blank" rel="noopener">

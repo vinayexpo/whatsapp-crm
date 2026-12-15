@@ -20,6 +20,7 @@ export async function sendCommerceEvent({ endpoint, secret, event }) {
       "X-Commerce-Signature": signature,
     },
     body,
+    redirect: "error",
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok)

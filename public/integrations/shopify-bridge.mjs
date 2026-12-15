@@ -31,12 +31,14 @@ export function shopifyRecoveryHandler({ shopDomain, shopifySecret, endpoint, se
         "carts/update": "cart.updated",
         "orders/create": "checkout.completed",
         "orders/paid": "order.paid",
+        "orders/updated": "order.paid",
         "orders/cancelled": "cart.cancelled",
       };
       if (!types[topic]) return reply(204);
       const p = JSON.parse(raw.toString("utf8"));
+      if (topic === "orders/updated" && !["paid", "partially_refunded", "refunded"].includes(p.financial_status)) return reply(204);
       // Shopify cart tokens must match the order's cart_token. Never substitute a checkout ID.
-      const cartId = p.cart_token || (topic.startsWith("carts/") ? p.token : null);
+      const cartId = p.cart_token || (topic.startsWith("carts/") ? p.token : topic.startsWith("orders/") && p.id ? `order-${p.id}` : null);
       const stamp = p.updated_at || p.created_at;
       const delivery = req.headers["x-shopify-event-id"] || req.headers["x-shopify-webhook-id"];
       if (!cartId || !stamp || !delivery) return reply(422);
@@ -73,6 +75,28 @@ export function shopifyRecoveryHandler({ shopDomain, shopifySecret, endpoint, se
         event.checkout_url = p.abandoned_checkout_url;
         if (consent === "true" || consent === true) event.whatsapp_consent = true;
         else if (consent === "false" || consent === false) event.whatsapp_consent = false;
+      }
+      if (event.type === "order.paid") {
+        const currency = p.currency;
+        const minor = value => {
+          const places = ["JPY", "KRW", "VND"].includes(currency) ? 0 : ["KWD", "BHD", "OMR", "JOD", "TND"].includes(currency) ? 3 : 2;
+          const text = String(value);
+          if (!/^\d+(\.\d+)?$/.test(text)) throw new Error("Invalid money");
+          const [whole, fraction = ""] = text.split(".");
+          if (fraction.length > places) throw new Error("Invalid precision");
+          const amount = Number(whole) * 10 ** places + Number(fraction.padEnd(places, "0"));
+          if (!Number.isSafeInteger(amount)) throw new Error("Amount too large");
+          return amount;
+        };
+        event.order_id = String(p.id);
+        event.currency = currency;
+        event.total = minor(p.total_price);
+        event.refunded_total = (p.refunds || []).flatMap(r => r.transactions || [])
+          .filter(t => t.kind === "refund" && t.status === "success").reduce((sum, t) => sum + minor(t.amount), 0);
+        const attributes = p.note_attributes || [];
+        const click = attributes.find(a => a.name === "cc_click")?.value
+          || new URL(p.landing_site || "/", `https://${shopDomain}`).searchParams.get("cc_click");
+        if (click) event.click_id = click;
       }
       await sendCommerceEvent({ endpoint, secret, event });
       reply(200);

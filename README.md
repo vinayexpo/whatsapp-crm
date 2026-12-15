@@ -10,10 +10,11 @@ Creative Connects is an AI-powered customer communication and business managemen
 - **Campaigns and templates:** Select audiences using phonebooks or tags, draft utility and marketing templates with your company's AI provider, edit copy and sample values, submit templates for Meta review, schedule campaigns and review delivery results.
 - **Voice and calling:** Use configured AI voice agents, call workflows and WhatsApp calling to support customer enquiries and follow-up.
 - **Commerce:** Set up fulfillment locations, products, inventory and delivery. Sync product details, prices and availability with Meta catalogs in both directions, review conflicts, and manage WhatsApp orders.
-- **Cart recovery:** Consent-based WhatsApp reminders for native carts and connected websites, with sending hours, duplicate protection and checkout suppression. Includes a signed store API, a classic WooCommerce connector and server integration instructions for Shopify and custom stores.
+- **Store integrations:** Import Shopify and WooCommerce products and variants, reconcile price and availability changes, and publish through Meta catalog sync. Includes encrypted API credentials, native webhook setup and a signed product API for custom stores.
+- **Cart recovery:** Consent-based WhatsApp reminders for native carts and connected websites, with sending hours, duplicate protection, checkout suppression and dynamic checkout buttons for website carts. Includes Shopify webhooks, a WooCommerce connector and a custom store API.
 - **WhatsApp payments:** Configure company-specific India/Razorpay checkout, send payment requests, verify provider receipts and track payment status.
 - **Meta Ads:** Build campaigns with multiple ad sets for Facebook, Instagram and eligible WhatsApp Status placements. Use image, video and carousel creatives, app promotion, catalog sales, AI drafts, conversion goals, lead forms, custom/lookalike audiences, reviewed two-way sync, placement reports and opt-in spend pauses. Create reusable Meta assets and register A/B experiments. Publishing creates paused ads. Meta permissions, eligibility and tracking setup apply; Status cannot be used in A/B tests.
-- **Analytics:** Review conversation activity, campaign performance, sales pipeline and commerce reports.
+- **Analytics:** Review conversation activity, campaign performance, sales pipeline and commerce reports. Track campaign clicks, attributed paid orders and net revenue after reported refunds, with separate currencies and ROI from dated campaign costs.
 - **Team management:** Manage team members, roles, permissions and company settings.
 - **Platform management:** Superadmins manage companies, users, account status, usage and activity history.
 

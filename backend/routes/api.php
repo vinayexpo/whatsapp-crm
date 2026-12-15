@@ -27,7 +27,9 @@ use App\Http\Controllers\Api\V1\ContactController;
 use App\Http\Controllers\Api\V1\ConversationController;
 use App\Http\Controllers\Api\V1\DailyMetricController;
 use App\Http\Controllers\Api\V1\DeliveryZoneController;
+use App\Http\Controllers\Api\V1\ExternalStoreController;
 use App\Http\Controllers\Api\V1\InventoryController;
+use App\Http\Controllers\Api\V1\MarketingAttributionController;
 use App\Http\Controllers\Api\V1\MetaAdsController;
 use App\Http\Controllers\Api\V1\MetaAdsSyncController;
 use App\Http\Controllers\Api\V1\MetaAdsToolsController;
@@ -63,8 +65,12 @@ use App\Http\Middleware\EnsureValidWidgetKey;
 use App\Http\Middleware\VerifyInternalServiceSecret;
 use Illuminate\Support\Facades\Route;
 
+Route::get('/r/{token}', [MarketingAttributionController::class, 'redirect'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:120,1');
+
 Route::prefix('webhooks')->group(function () {
     Route::post('/commerce/{uuid}', [CommerceRecoveryController::class, 'webhook'])->middleware('throttle:120,1');
+    Route::post('/commerce/{uuid}/products', [ExternalStoreController::class, 'product'])->middleware('throttle:120,1');
+    Route::post('/commerce/{uuid}/{provider}', [ExternalStoreController::class, 'webhook'])->where('provider', 'shopify|woocommerce')->middleware('throttle:120,1');
     Route::get('/whatsapp', [WhatsAppWebhookController::class, 'verify']);
     Route::post('/whatsapp', [WhatsAppWebhookController::class, 'handle']);
     Route::get('/instagram', [InstagramWebhookController::class, 'verify']);
@@ -332,6 +338,12 @@ Route::prefix('v1')->group(function () {
 
         Route::get('/commerce/settings', [CommerceSettingController::class, 'show']);
         Route::get('/commerce/recovery', [CommerceRecoveryController::class, 'index']);
+        Route::get('/commerce/attribution', [MarketingAttributionController::class, 'index']);
+        Route::post('/commerce/tracked-links', [MarketingAttributionController::class, 'link']);
+        Route::put('/commerce/campaigns/{uuid}/cost', [MarketingAttributionController::class, 'cost']);
+        Route::put('/commerce/stores/{uuid}/credentials', [ExternalStoreController::class, 'configure']);
+        Route::post('/commerce/stores/{uuid}/sync', [ExternalStoreController::class, 'sync']);
+        Route::post('/commerce/stores/{uuid}/install-webhooks', [ExternalStoreController::class, 'install']);
         Route::patch('/commerce/recovery', [CommerceRecoveryController::class, 'settings']);
         Route::post('/commerce/stores', [CommerceRecoveryController::class, 'store']);
         Route::patch('/commerce/stores/{uuid}', [CommerceRecoveryController::class, 'update']);

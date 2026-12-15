@@ -4,10 +4,12 @@ use App\Jobs\ExpireStaleOrderSessions;
 use App\Jobs\RecoverCommerceCart;
 use App\Jobs\RunMetaAdsTask;
 use App\Jobs\SyncCommerceCatalog;
+use App\Jobs\SyncExternalStore;
 use App\Jobs\VerifyCommercePayments;
 use App\Models\CartRecoveryAttempt;
 use App\Models\CommerceCart;
 use App\Models\CommerceSetting;
+use App\Models\CommerceStore;
 use App\Models\PaidAdAccount;
 use App\Models\PaidAdCampaign;
 use Illuminate\Foundation\Inspiring;
@@ -19,6 +21,10 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('campaigns:dispatch')->everyMinute();
+Schedule::call(function () {
+    CommerceStore::where('enabled', true)->where('catalog_sync_enabled', true)->whereNotNull('credentials')
+        ->eachById(fn ($store) => SyncExternalStore::dispatch($store->id));
+})->name('external-store-catalog')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::call(function () {
     CommerceCart::where('status', 'active')->whereNotNull('consented_at')->whereNull('opted_out_at')
         ->whereNotIn('id', CartRecoveryAttempt::select('commerce_cart_id'))

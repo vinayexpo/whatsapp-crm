@@ -8,6 +8,8 @@ use App\Models\CommerceCart;
 use App\Models\CommerceSetting;
 use App\Models\CommerceStore;
 use App\Models\WhatsappTemplate;
+use App\Services\Commerce\MarketingAttribution;
+use App\Services\Commerce\RecoveryTemplate;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +26,11 @@ class CommerceRecoveryController extends Controller
 
         return response()->json(['data' => [
             'settings' => $settings?->settings['recovery'] ?? ['enabled' => false, 'delay_minutes' => 60, 'timezone' => 'Asia/Kolkata', 'start_hour' => 9, 'end_hour' => 20],
-            'stores' => CommerceStore::where('company_id', $company)->latest()->get(),
+            'stores' => CommerceStore::where('company_id', $company)->latest()->get()->each(function ($s) {
+                $s->setAttribute('credentials_configured', filled($s->credentials));
+                $s->setAttribute('api_currency', $s->credentials['currency'] ?? null);
+                $s->setAttribute('shop_domain', $s->credentials['shop_domain'] ?? null);
+            }),
             'carts' => $carts,
             'attempts' => CartRecoveryAttempt::whereIn('commerce_cart_id', $carts->pluck('id'))->latest()->get(),
             'templates' => WhatsappTemplate::where('company_id', $company)->where('status', 'approved')->where('category', 'marketing')->get(['uuid', 'name', 'body', 'api_connection_id']),
@@ -44,8 +50,7 @@ class CommerceRecoveryController extends Controller
         if ($data['enabled']) {
             $template = WhatsappTemplate::where('uuid', $data['template_uuid'] ?? '')->where('company_id', $settings->company_id)
                 ->where('api_connection_id', $settings->api_connection_id)->where('status', 'approved')->where('category', 'marketing')->first();
-            abort_unless($template && preg_match_all('/\{\{\s*(\d+)\s*\}\}/', $template->body, $matches) === 1 && $matches[1] === ['1'], 422, 'Select an approved marketing template with one body variable {{1}} for the checkout link or resume instruction.');
-            abort_if(collect($template->components ?? [])->contains(fn ($c) => ! in_array(strtoupper($c['type'] ?? ''), ['BODY', 'FOOTER'], true)), 422, 'Recovery currently supports body and footer templates only.');
+            abort_unless($template && app(RecoveryTemplate::class)->valid($template), 422, 'Choose an approved marketing template with body variable {{1}}, or one dynamic URL button using '.url('/api/r/').'{{1}}. A button template may have zero or one body variable.');
             abort_unless($settings->apiConnection?->channel === 'whatsapp' && $settings->apiConnection?->access_token, 422, 'Connect WhatsApp in Commerce setup first.');
         }
         $settings->update(['settings' => array_replace($settings->settings ?? [], ['recovery' => $data])]);
@@ -103,7 +108,12 @@ class CommerceRecoveryController extends Controller
             'items.*.quantity' => 'required|integer|min:1|max:999', 'items.*.unit_price' => 'required|integer|min:0|max:1000000000',
             'total' => 'sometimes|integer|min:0|max:100000000000', 'currency' => ['sometimes', 'regex:/^[A-Za-z]{3}$/'],
             'checkout_url' => 'nullable|url:https|max:2000', 'whatsapp_consent' => 'sometimes|boolean',
+            'order_id' => 'required_with:click_id,refunded_total|nullable|string|max:150',
+            'click_id' => 'nullable|uuid', 'refunded_total' => 'sometimes|integer|min:0|max:100000000000',
         ]);
+        if ($data['type'] === 'order.paid' && isset($data['order_id'])) {
+            $request->validate(['total' => 'required|integer|min:0|max:100000000000', 'currency' => ['required', 'regex:/^[A-Za-z]{3}$/']]);
+        }
         if (! empty($data['checkout_url'])) {
             abort_unless(strtolower(parse_url($data['checkout_url'], PHP_URL_HOST) ?? '') === $store->domain && ! parse_url($data['checkout_url'], PHP_URL_USER) && ! parse_url($data['checkout_url'], PHP_URL_PORT), 422, 'Checkout URL must use the registered HTTPS store domain.');
         }
@@ -118,8 +128,12 @@ class CommerceRecoveryController extends Controller
                 return;
             }
             DB::table('commerce_store_events')->insert(['commerce_store_id' => $store->id, 'event_id' => $data['event_id'], 'topic' => $data['type'], 'digest' => $hash, 'created_at' => now(), 'updated_at' => now()]);
+            $store->update(['last_event_at' => now()]);
+            if ($data['type'] === 'order.paid' && isset($data['order_id'])) {
+                app(MarketingAttribution::class)->paid($store, $data);
+            }
             $cart = CommerceCart::firstOrNew(['company_id' => $store->company_id, 'commerce_store_id' => $store->id, 'external_id' => $data['cart_id']]);
-            $at = Carbon::parse($data['occurred_at']);
+            $at = Carbon::parse($data['occurred_at'])->utc();
             $terminal = in_array($data['type'], ['checkout.completed', 'order.paid', 'cart.cancelled', 'consent.revoked'], true);
             if ($data['type'] === 'consent.revoked' || (array_key_exists('whatsapp_consent', $data) && ! $data['whatsapp_consent'])) {
                 $cart->opted_out_at = now();

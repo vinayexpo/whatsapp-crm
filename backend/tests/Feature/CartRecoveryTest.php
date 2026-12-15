@@ -8,6 +8,7 @@ use App\Models\CommerceStore;
 use App\Models\Company;
 use App\Models\Contact;
 use App\Models\Conversation;
+use App\Models\MarketingLink;
 use App\Models\OrderSession;
 use App\Models\User;
 use App\Models\WhatsappTemplate;
@@ -114,7 +115,8 @@ it('sends one real template request and deduplicates subsequent jobs', function 
     app(CartRecovery::class)->send(CommerceCart::first()->id);
     expect(CartRecoveryAttempt::count())->toBe(1)->and(CartRecoveryAttempt::first()->status)->toBe('sent');
     Http::assertSentCount(1);
-    Http::assertSent(fn ($r) => $r['type'] === 'template' && $r['template']['components'][0]['parameters'][0]['text'] === 'https://shop.example.com/checkout?cart=private');
+    Http::assertSent(fn ($r) => $r['type'] === 'template' && str_starts_with($r['template']['components'][0]['parameters'][0]['text'], url('/api/r/')));
+    expect(MarketingLink::first()->destination)->toBe('https://shop.example.com/checkout?cart=private');
 });
 
 it('never retries an ambiguous provider send', function () {
@@ -126,6 +128,21 @@ it('never retries an ambiguous provider send', function () {
     app(CartRecovery::class)->send(CommerceCart::first()->id);
     app(CartRecovery::class)->send(CommerceCart::first()->id);
     expect(CartRecoveryAttempt::count())->toBe(1)->and(CartRecoveryAttempt::first()->status)->toBe('unknown');
+});
+
+it('sends an approved dynamic checkout CTA and tracks its destination', function () {
+    $this->travelTo(now()->setTime(12, 0));
+    $s = recoveryStore();
+    $settings = recoveryEnabled($s);
+    $template = WhatsappTemplate::where('uuid', $settings->settings['recovery']['template_uuid'])->first();
+    $template->update(['body' => 'Your cart is waiting. Reply STOP to opt out.', 'components' => [
+        ['type' => 'BODY', 'text' => 'Your cart is waiting. Reply STOP to opt out.'],
+        ['type' => 'BUTTONS', 'buttons' => [['type' => 'URL', 'text' => 'Complete order', 'url' => url('/api/r/').'{{1}}']]],
+    ]]);
+    deliverRecoveryEvent($this, $s, recoveryEvent())->assertOk();
+    Http::fake(['graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.cta']]])]);
+    app(CartRecovery::class)->send(CommerceCart::first()->id);
+    Http::assertSent(fn ($r) => $r['template']['components'][0]['sub_type'] === 'url' && $r['template']['components'][0]['parameters'][0]['text'] === MarketingLink::first()->token);
 });
 
 it('suppresses ineligible carts without sending', function (array $changes) {

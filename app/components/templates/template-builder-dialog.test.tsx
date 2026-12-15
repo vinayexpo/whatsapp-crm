@@ -33,6 +33,20 @@ function openBuilder() {
 }
 
 describe("AI template drafting", () => {
+  it("lets a merchant author a tracked checkout button with a full review example", async () => {
+    const create = vi.spyOn(apiClient, "createTemplate").mockResolvedValue({ id: "draft-cta", status: "draft" } as WhatsappTemplate);
+    openBuilder();
+    fireEvent.change(screen.getByLabelText("Template name"), { target: { value: "cart_checkout" } });
+    fireEvent.change(screen.getByLabelText("Body"), { target: { value: "Your cart is waiting. Reply STOP to opt out." } });
+    fireEvent.click(screen.getByLabelText("Add a website button"));
+    fireEvent.click(screen.getByRole("button", { name: "Use tracked checkout URL" }));
+    fireEvent.change(screen.getByLabelText("Example button URL"), { target: { value: "https://creativeconnects.web.id/api/r/" + "a".repeat(48) } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith("connection-1", expect.objectContaining({ category: "marketing", components: expect.arrayContaining([
+      expect.objectContaining({ type: "BUTTONS", buttons: [expect.objectContaining({ type: "URL", text: "Complete order", url: "https://creativeconnects.web.id/api/r/{{1}}", example: ["https://creativeconnects.web.id/api/r/" + "a".repeat(48)] })] }),
+    ]) })));
+  });
+
   it("keeps editor content until explicitly applied, then saves edited copy and sample values only on request", async () => {
     const generate = vi
       .spyOn(apiClient, "generateTemplateDraft")

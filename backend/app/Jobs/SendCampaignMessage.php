@@ -11,6 +11,7 @@ use App\Models\CampaignRecipient;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\WhatsappTemplate;
+use App\Services\Commerce\MarketingAttribution;
 use App\Services\Messaging\MessagingDriverResolver;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -38,6 +39,11 @@ class SendCampaignMessage implements ShouldQueue
         if (! $contact || ! $campaign) {
             return;
         }
+        if ($contact->company_id !== $campaign->company_id) {
+            $recipient->update(['status' => 'failed', 'failure_reason' => 'The recipient does not belong to this company.']);
+
+            return;
+        }
 
         $conversation = Conversation::query()->firstOrCreate(
             ['contact_id' => $contact->id],
@@ -47,6 +53,10 @@ class SendCampaignMessage implements ShouldQueue
                 'status' => 'open',
             ]
         );
+        if ($conversation->company_id === null && $campaign->company_id !== null) {
+            $conversation->company_id = $campaign->company_id;
+            $conversation->save();
+        }
 
         // A brand-new conversation (first-ever message to this contact) has no
         // agent subscribed to its per-conversation broadcast channel yet -- the
@@ -103,7 +113,8 @@ class SendCampaignMessage implements ShouldQueue
             $connection = new ApiConnection;
         }
 
-        $text = $template ? $this->renderTemplate($template->body, $campaign->template_variables ?? []) : $campaign->message;
+        $variables = app(MarketingAttribution::class)->trackVariables($campaign, $campaign->template_variables ?? []);
+        $text = $template ? $this->renderTemplate($template->body, $variables) : $campaign->message;
 
         $message = DB::transaction(function () use ($recipient, $conversation, $text, $campaign) {
             $message = Message::query()->create([
@@ -127,7 +138,7 @@ class SendCampaignMessage implements ShouldQueue
             return $message;
         });
 
-        $templatePayload = $template ? $this->buildTemplatePayload($template, $campaign->template_variables ?? [], $message->attachment_url) : null;
+        $templatePayload = $template ? $this->buildTemplatePayload($template, $variables, $message->attachment_url) : null;
 
         try {
             $externalId = $resolver->forConnection($connection)->send($message, $connection, $templatePayload);
@@ -207,6 +218,13 @@ class SendCampaignMessage implements ShouldQueue
 
         $buttons = collect($template->components ?? [])->firstWhere('type', 'BUTTONS');
         foreach ($buttons['buttons'] ?? [] as $index => $button) {
+            if (strtoupper($button['type'] ?? '') === 'URL' && str_contains($button['url'] ?? '', '{{1}}')) {
+                $suffix = $variables['button_'.$index] ?? '';
+                if ($suffix !== '') {
+                    $components[] = ['type' => 'button', 'sub_type' => 'url', 'index' => (string) $index,
+                        'parameters' => [['type' => 'text', 'text' => $suffix]]];
+                }
+            }
             if (strtoupper($button['type'] ?? '') === 'FLOW') {
                 $components[] = [
                     'type' => 'button', 'sub_type' => 'flow', 'index' => (string) $index,
@@ -233,11 +251,11 @@ class SendCampaignMessage implements ShouldQueue
     private function resolveConnection(Conversation $conversation, Campaign $campaign, ?WhatsappTemplate $template): ?ApiConnection
     {
         if ($conversation->api_connection_id) {
-            return ApiConnection::query()->find($conversation->api_connection_id);
+            return ApiConnection::query()->where('company_id', $campaign->company_id)->where('channel', $conversation->channel)->find($conversation->api_connection_id);
         }
 
         if ($template?->api_connection_id) {
-            $connection = ApiConnection::query()->find($template->api_connection_id);
+            $connection = ApiConnection::query()->where('company_id', $campaign->company_id)->where('channel', $conversation->channel)->find($template->api_connection_id);
 
             if ($connection) {
                 return $connection;
@@ -247,8 +265,7 @@ class SendCampaignMessage implements ShouldQueue
         return ApiConnection::query()
             ->where('company_id', $campaign->company_id)
             ->where('channel', $conversation->channel)
-            ->first()
-            ?? ApiConnection::query()->where('channel', $conversation->channel)->first();
+            ->first();
     }
 
     private function describeSendFailure(Throwable $exception, ?WhatsappTemplate $template): string

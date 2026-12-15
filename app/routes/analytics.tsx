@@ -1,4 +1,5 @@
 import Box from "@mui/material/Box";
+import { CommerceAttributionPanel } from "~/components/analytics/commerce-attribution-panel";
 import Grid from "@mui/material/Grid";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
@@ -242,6 +243,7 @@ export default function Analytics() {
           </Stack>
         </Stack>
 
+        <CommerceAttributionPanel />
         <Box sx={{ mb: 3 }}>
           <Typography variant="h6" sx={{ fontSize: "1.15rem", mb: 2 }}>
             Cross-Campaign Dashboard

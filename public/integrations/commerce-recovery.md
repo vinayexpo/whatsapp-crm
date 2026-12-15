@@ -1,31 +1,49 @@
-# Connect ecommerce cart recovery
+# Store sync, cart recovery and campaign attribution
 
-Recovery supports native WhatsApp order sessions and signed cart events from Shopify, WooCommerce and custom websites. Store connections are server integrations, not automatically installed Shopify apps. No access token or signing secret belongs in storefront JavaScript.
+These modules are company-specific. Start at **Cart recovery ? Store connections**. Nothing imports or sends reminders until you configure and enable it. Provider fees, API access and Meta approval still apply.
 
-## Merchant setup
+## Shopify
 
-1. Connect WhatsApp and select its account in Commerce setup.
-2. Create a **marketing** template on that account, for example: `You left items in your cart. {{1}} Reply STOP to opt out.` Wait for approval. This version accepts a body with exactly one positional variable and an optional footer, without media or buttons.
-3. In Cart recovery, add the store and its exact checkout domain. Save the displayed endpoint and secret in your server's private configuration. The secret is displayed once. Rotation invalidates the old secret.
-4. Implement the events below. Send a test cart using your own test phone, then verify it appears. No messages send while recovery is off.
-5. Select the template, delay and sending hours, then enable recovery. Provider messaging charges and account eligibility apply.
+1. Add a Shopify store using the exact public checkout domain, such as `shop.example.com`.
+2. Expand **Catalog import & native webhooks**. Enter the permanent `shop.myshopify.com` domain, an installed app's Admin API access token, its client secret, and store currency. Secrets are encrypted and never returned. Blank secret fields keep existing values.
+3. Grant product, inventory, order and checkout access as required by the features used. Protected customer-data approval and Shopify plan/API availability can limit phone numbers and checkout events. The module uses Admin GraphQL API version 2026-10.
+4. Save credentials and enable imports. Choose **Install / repair webhooks**, refresh and verify the installation timestamp or error. Existing subscriptions at the same callback are reused.
+5. Choose **Sync store products**. Imports are paginated through all variants. Product and inventory webhooks trigger fresh imports; reconciliation also runs every 15 minutes.
+6. In Commerce setup, choose the matching currency, WhatsApp account and Meta catalog. Enable automatic Meta sync to publish imported changes. Meta submissions and conflicts remain visible in Products.
+7. Install `commerce-attribution.js` in your storefront theme. It captures `cc_click` and stores it as a Shopify cart attribute. Collect explicit WhatsApp reminder consent as cart attribute `creativeconnects_whatsapp_consent=true`. A phone number or email marketing consent alone is insufficient.
+8. Test checkout update, order creation, payment and refund events before enabling reminders. Use the native callback displayed on the connection; do not send the same topic through both the native callback and the optional bridge.
 
-## Contract
+Installed topics: products/create, products/update, products/delete, inventory_levels/update, orders/create, orders/paid, orders/updated, orders/cancelled, checkouts/create and checkouts/update. Shopify validates permissions and available topics. Installation can partially succeed; repair retries missing subscriptions. Configure API access before relying on it. An optional `shopify-bridge.mjs` is supplied for merchants who prefer their own middleware.
 
-POST the JSON body to the generated `/api/webhooks/commerce/{store_uuid}` endpoint with:
+## WooCommerce
+
+1. Add the exact HTTPS store/checkout domain. Save its REST API consumer key and secret under the connection. Use a read/write key if installing webhooks; a read-only key can import products only.
+2. Enable import and choose **Sync store products**. Variable products are expanded into their purchasable variations. Store currency must match Commerce setup.
+3. Choose **Install / repair webhooks**. Product created/updated/deleted and order created/updated topics are installed with the store signing secret. After rotating this secret, repair the subscriptions so WooCommerce uses the new value.
+4. Download `creative-connects-recovery.php`, install it as a plugin and activate it. Under **WooCommerce ? Creative Connects**, save the normalized endpoint and signing secret shown when adding the store. Use the endpoint without `/woocommerce` here.
+5. The connector captures explicit consent and phone numbers in classic checkout, sends cart updates, stops recovery at order creation, and reports payments/refunds. Restore links expire after seven days and use current prices and stock. It also captures tracked click IDs and attaches them to orders.
+6. Checkout Blocks/headless checkouts need their own consent/cart adapter using the contract below. The connector supports order click attribution for Blocks; it does not invent cart consent for that checkout.
+
+Native webhooks and connector events are idempotent at order level: one paid order is counted once. Refund reports use cumulative amounts. Standard WooCommerce order webhooks alone do not capture abandoned carts.
+
+## Custom stores: signed server contract
+
+Use the generated `/api/webhooks/commerce/{store_uuid}` URL. Send the original JSON bytes with:
 
 - `Content-Type: application/json`
-- `X-Commerce-Timestamp`: current Unix time in seconds (within five minutes)
+- `X-Commerce-Timestamp`: Unix seconds within five minutes
 - `X-Commerce-Signature`: lowercase hex HMAC-SHA256 of `timestamp + "." + rawBody`, using the store secret
+
+Never put signing secrets or provider API tokens in browser JavaScript. The downloadable `commerce-client.mjs` creates and sends normalized events from your server. Persist events in a durable outbox and reuse the same event ID/body on retry, with a fresh signing timestamp.
 
 ```json
 {
-  "event_id": "stable-unique-event-id",
+  "event_id": "unique-stable-event-id",
   "type": "cart.updated",
-  "cart_id": "stable-cart-id-used-on-the-order-too",
-  "occurred_at": "2026-11-29T10:00:00Z",
+  "cart_id": "stable-cart-id",
+  "occurred_at": "2026-12-15T10:00:00Z",
   "phone": "+919876543210",
-  "customer_name": "Test Customer",
+  "customer_name": "Test customer",
   "items": [{"name": "Cotton shirt", "quantity": 1, "unit_price": 129900}],
   "total": 129900,
   "currency": "INR",
@@ -34,69 +52,61 @@ POST the JSON body to the generated `/api/webhooks/commerce/{store_uuid}` endpoi
 }
 ```
 
-Amounts are integer minor units, not floating-point rupees. Phone numbers must include `+` and a country code. Checkout links must be HTTPS on the registered domain (without a custom port). Keep private restore links out of logs. Maximum request size: 128 KiB; maximum 100 cart lines.
+Amounts are integer minor units, not floating-point rupees. Phone numbers include `+` and country code. Checkout links use HTTPS on the exact registered domain, without credentials or a custom port. Keep private restore URLs out of logs. Maximum body: 128 KiB; maximum 100 cart lines.
 
-Types: `cart.updated`, `checkout.completed`, `order.paid`, `cart.cancelled`, `consent.revoked`. Completion, payment and cancellation need only the event ID, cart ID, type and timestamp. Send completion **as soon as an order is created**, before waiting for payment. This prevents confusing an unpaid order with an abandoned cart. Send payment too for reconciliation. Revocation requires the cart ID and suppresses reminders. New consent events do not override a previous opt-out; handle any customer re-subscription through a separate consent review process.
+Types: `cart.updated`, `checkout.completed`, `order.paid`, `cart.cancelled`, `consent.revoked`. Keep the **same cart ID** across cart, checkout and order events. Completion, cancellation and revocation require the event ID, type, cart ID and original occurrence timestamp. Send checkout completion immediately when an order is created, before waiting for payment. Completed carts cannot reopen; a new session needs a new cart ID. Older cart updates are ignored. Revocation suppresses future reminders; new cart events do not override an existing opt-out.
 
-Reuse the same event ID and unchanged JSON on retry, with a fresh signing timestamp. Duplicate bodies return success; reuse of an ID with different content returns 409. Cart updates older than the recorded activity are ignored. Completed carts cannot reopen. A new shopping session needs a new cart ID. Retry 429/5xx with bounded backoff. Inspect 401 (signature/time), 404 (disconnected store), 409 (ID collision), 413 (size), 422 (validation) rather than retrying indefinitely. Delivery order alone is not sufficient: preserve original activity timestamps.
+### Paid orders and refunds
 
-Use a durable server outbox: write the event alongside your order transaction, then deliver it asynchronously. Failed payment/completion events must alert an operator. Do not activate recovery until completion events have been tested, including delayed/retried delivery.
+Capture `cc_click` from the tracked destination URL using `commerce-attribution.js`, or your own first-party capture. Retain the most recent click for at most 30 days and save it with the checkout/order. The snippet exposes `window.CreativeConnectsAttribution.clickId()`. Only your trusted backend sends payment confirmation:
 
-## Custom website example (Node.js 20+)
-
-Download `commerce-client.mjs` from this page's neighboring link and import it in your backend:
-
-```js
-import { commerceEvent, sendCommerceEvent } from './commerce-client.mjs';
-// Called by your trusted checkout service after validating customer input.
-// Persist this event in an outbox before delivery; use the same event on retry.
-const event = commerceEvent('cart.updated', {
-  cart_id: cart.id,
-  phone: customer.e164Phone,
-  items: cart.items.map(i => ({ name: i.name, quantity: i.quantity, unit_price: i.priceMinor })),
-  total: cart.totalMinor,
-  currency: cart.currency,
-  checkout_url: await createPrivateRestoreUrl(cart),
-  whatsapp_consent: customer.explicitCartReminderConsent === true,
-});
-await sendCommerceEvent({ endpoint: privateConfig.endpoint, secret: privateConfig.secret, event });
+```json
+{
+  "event_id": "order-81-payment-v1",
+  "type": "order.paid",
+  "cart_id": "stable-cart-id",
+  "order_id": "81",
+  "occurred_at": "2026-12-15T10:30:00Z",
+  "total": 129900,
+  "currency": "INR",
+  "click_id": "opaque-uuid-from-tracked-click",
+  "refunded_total": 0
+}
 ```
 
-Create your own signed/random private restore link. Restore using current product prices, stock and shipping rules; never trust cached client prices. Do not restore or expose somebody else's address/payment details. On purchase, submit `checkout.completed` with this **same cart ID**. Submit `consent.revoked` when consent is withdrawn.
+For refunds or reconciliation, resend the same order ID with a **new event ID and newer original timestamp**, original gross order total and cumulative refunded total. Do not send negative totals or refund deltas. Paid orders without a valid click are recorded for reconciliation but do not inflate attributed campaign revenue. Unpaid checkout completions never count as revenue.
 
-## WooCommerce
+### Custom product sync
 
-Download `creative-connects-recovery.php`, place it in `wp-content/plugins/creative-connects-recovery/`, and activate it. Configure the endpoint and secret under **WooCommerce â†’ Creative Connects**. The included connector supports the classic WooCommerce checkout. It captures the billing phone and an unchecked-by-default cart-reminder consent checkbox during checkout review, sends cart updates through Action Scheduler, and sends completion when the order is created. Restore links last seven days and rebuild the cart with current WooCommerce prices and availability.
+Send a signed POST to `/api/webhooks/commerce/{store_uuid}/products`, using the same headers. Payload: `external_id`, `occurred_at`, `currency`, `name`, `description`, `base_price` (minor units), `images` (HTTPS URLs), `product_url` (registered HTTPS domain), `is_active`, `availability` (`in stock`, `out of stock`, `preorder`), and optional `brand`. Send one record per purchasable variant. To withdraw an item, update it with `is_active=false` and `availability="out of stock"`. Older source timestamps are ignored. Product IDs are namespaced per connection to avoid SKU collisions.
 
-WooCommerce Checkout Blocks and custom/headless checkouts require your own server adapter using the contract above. Standard WooCommerce order webhooks alone do not collect anonymous cart state or consent. Do not enable recovery until your actual checkout and completion flow have been verified.
+## Recovery settings and templates
 
-## Shopify
+1. Choose the WhatsApp account in Commerce setup.
+2. Create an approved **marketing** template and include opt-out instructions such as “Reply STOP to opt out.”
+3. For native WhatsApp carts, use a body template with exactly one positional variable `{{1}}` for the resume instruction. Native customers explicitly enable reminders and reply **RESUME CART** to review their cart.
+4. For website carts, use that body template for a tracked checkout link, or one dynamic URL button with approved URL `https://creativeconnects.web.id/api/r/{{1}}`. Button templates may have no body variables or exactly `{{1}}`; optional footer, no media header or extra buttons. The generated opaque suffix opens the saved checkout URL.
+5. Choose delay, timezone and sending hours, then enable recovery. Reminders are checked every five minutes, with a minimum 30-minute idle delay. One reminder per cart, at most one attempt per customer per 24 hours, and none after seven days.
+6. Purchases, cancellations, disconnects and opt-outs suppress reminders. Provider timeouts are ambiguous and are not blindly retried. Inspect the inbox before manually acting on an unknown attempt.
 
-A Shopify server app/middleware must validate `X-Shopify-Hmac-Sha256` against the **original raw bytes** using its Shopify secret before forwarding anything. The Node client includes `verifyStoreWebhook` for this. Do not use the Creative Connects secret as a replacement for Shopify's own signature verification.
+If using native and website carts together, select the body template for both. A website URL-button template cannot resume a native WhatsApp session. Unsent device-local WhatsApp carts cannot be observed.
 
-The downloadable `shopify-bridge.mjs` exports a Node HTTP handler. Download it alongside `commerce-client.mjs`, mount it behind HTTPS in your server app, and pass private configuration `{shopDomain, shopifySecret, endpoint, secret}`. It checks the permanent myshopify.com domain and raw-body signature, maps supported checkout/cart/order events, and reads the cart attribute `creativeconnects_whatsapp_consent` only when explicitly `true` or `false`. It handles two-decimal currencies including INR. Missing cart-token mappings return 422; missing checkout contact/link fields wait for a later checkout update. It does not install subscriptions or request scopes for your shop. Test available payload fields before enabling recovery.
+## Analytics and campaign links
 
-Subscribe to the checkout/cart and order topics available to your app and plan, with the necessary scopes and protected customer-data access. Collect a phone number and explicit cart-reminder consent in an approved storefront/checkout integration. Never assume email newsletter consent or a phone number alone is cart-reminder consent.
+At **Analytics ? WhatsApp commerce attribution**:
 
-Normalize cart/checkout events into the contract above. Use a stable cart identifier available on both checkout and order payloads, and test the mapping with real shop events; provider cart IDs and checkout tokens are not interchangeable. Store a mapping in your app if needed. Forward order creation/payment/cancellation as `checkout.completed`/`order.paid`/`cart.cancelled`. Build a valid restore URL on the exact registered storefront domain. Shopify event IDs can be namespaced into `event_id`; do not infer consent or checkout URLs from missing fields. Replay duplicate deliveries using the same normalized event, and preserve Shopify's original activity time.
+- Review tracked clicks and attributed paid orders in the selected UTC date range.
+- Body variables that contain a complete HTTPS URL on an enabled store domain are automatically replaced with a tracked link during campaign sends. Static text inside an approved Meta template cannot be rewritten.
+- Expand **Tracked links & campaign costs** to create a link manually. Paste it into a body variable. For a template with approved button URL `https://creativeconnects.web.id/api/r/{{1}}`, paste its generated button suffix into the campaign's URL-button suffix field.
+- Redirects add WhatsApp UTM parameters and an opaque `cc_click`. No phone number or email appears in tracking URLs. Recognizable crawlers and HEAD requests are excluded; remaining click counts are not guaranteed unique humans.
+- The store must carry the click ID into its signed paid-order event. Attribution requires the same company, the same destination store domain and a payment within 30 days of the click. Orders are deduplicated per store and external order ID.
+- Net revenue subtracts reported cumulative refunds. Different currencies are never added together. Recovery-link revenue appears separately from campaigns. Attribution does not claim causal uplift or track customers across browsers.
+- Enter each campaign's daily cost and currency. Saving again replaces that day's total. ROI is `(net attributed revenue - entered cost) / entered cost × 100`, shown only for positive costs in that date range. Costs are not automatically fetched from Meta billing.
 
-## Recovery rules and limits
+## Verification and operations
 
-- Native WhatsApp carts are visible only after the customer sends/edits the cart in this application. Unsent device-local carts cannot be tracked.
-- Native customers explicitly choose **Enable reminders**, then reply **RESUME CART** to review their current cart. Order creation rechecks stock/prices before payment.
-- A consented, nonempty cart needs a phone number, a valid destination, an approved template and an enabled connection. Recovery is off by default.
-- One reminder per cart, at most one attempt per phone per 24 hours, within configured local sending hours. No reminders after seven days. A stopped/opted-out contact is suppressed across sources.
-- Duplicate jobs do not send duplicate reminders. Provider timeouts are marked **unknown** and are not automatically retried; inspect the inbox before acting. If a worker dies during a request, a **sending** attempt is also ambiguous and must not be retried blindly.
-- Checkout counts are observed outcomes, **not** attributed recovered revenue. Payment status belongs in Commerce payments. This release does not generate discounts, email/SMS recovery sequences, refunds, shipping labels or ERP/accounting integrations.
-- Store events synchronize recovery state only; they do not import Shopify/WooCommerce products into Meta catalog or mirror full external orders into the native order manager. Meta's existing catalog sync remains separate.
+Test a cart, consent withdrawal, duplicate webhook, completed checkout, paid order and refund using your own test customer before activation. Verify product/variant prices, images and availability, including a deleted/out-of-stock item. Imports treat your external store as the source of truth; review Meta conflicts in Products. Full external fulfillment/order editing remains in Shopify/WooCommerce.
 
-## Other application integrations
+Retry 429/5xx with bounded backoff. Inspect 401 (signature/time), 404 (disconnected store), 409 (event ID reused with another body), 413 (size), and 422 (validation) instead of retrying indefinitely. Monitor import/webhook errors and last-success timestamps in Store connections. External credentials and merchant approval cannot be validated without connecting the actual store.
 
-WhatsApp messaging/templates/Flows/calling, Instagram messaging, web chat, Meta catalog sync, Razorpay/WhatsApp payments, Meta Ads and configured voice/AI services have their own setup surfaces. Their presence does not mean credentials or provider eligibility have been verified for your workspace.
-
-## Provider references
-
-- [Shopify webhook reference](https://shopify.dev/docs/api/webhooks/latest)
-- [Shopify supported admin webhook events](https://help.shopify.com/en/manual/fulfillment/setup/notifications/webhooks)
-- [WooCommerce webhooks](https://woocommerce.com/document/webhooks/)
-- [WhatsApp Business Messaging Policy](https://business.whatsapp.com/policy)
+Provider references: [Shopify webhooks](https://shopify.dev/docs/api/webhooks/latest), [Shopify product variants](https://shopify.dev/docs/api/admin-graphql/latest/queries/productVariants), [WooCommerce REST API](https://developer.woocommerce.com/docs/apis/rest-api/).
