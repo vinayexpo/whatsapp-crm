@@ -13,36 +13,90 @@ class MessageRecovery
 {
     public function explain(CampaignRecipient $recipient): array
     {
-        $reason = $recipient->failure_reason ?? '';
-        $text = mb_strtolower($reason);
+        $text = mb_strtolower($recipient->failure_reason ?? '');
         $kind = $recipient->failure_kind;
+        $category = 'needs-review';
+        $label = 'Review required';
         $hint = 'Review the campaign configuration and failure details before a new send.';
         $retry = false;
+        $availableAt = null;
+        preg_match('/\b(13\d{4}|190|200|10)\b/', $text, $match);
+        $code = isset($match[1]) ? (int) $match[1] : null;
+        // Legacy records may contain only Meta's description, without a code.
+        $marketingLimit = $code === 131049 || ($code === null && str_contains($text, 'healthy ecosystem engagement'));
+        $undeliverable = $code === 131026 || ($code === null && (str_contains($text, 'message undeliverable') || str_contains($text, 'message is undeliverable')));
         if ($recipient->message?->external_message_id && in_array($recipient->message->status, ['sent', 'delivered', 'read'], true)) {
-            return ['category' => 'already-accepted', 'hint' => 'Provider has accepted this message. It cannot be retried here.', 'retryable' => false];
-        }
-        if (str_contains($text, 'opt') || str_contains($text, 'suppressed')) {
+            $category = 'already-accepted';
+            $hint = 'Provider has accepted this message. It cannot be retried here.';
+        } elseif ($code === 131050 || str_contains($text, 'opted out') || str_contains($text, 'suppressed')) {
+            $category = 'opted-out';
+            $label = 'Opted out';
             $hint = 'The customer opted out. Do not retry marketing without a new subscription.';
-        } elseif ($kind === 'ambiguous' || str_contains($text, 'timed out') || str_contains($text, 'connection')) {
+        } elseif ($kind === 'ambiguous' || str_contains($text, 'timed out')) {
+            $category = 'ambiguous';
             $hint = 'Delivery is uncertain. Check provider history; retrying could duplicate the message.';
+        } elseif ($marketingLimit) {
+            $category = 'marketing-limit';
+            // updated_at is a conservative bound on the latest failure. Unlike
+            // sent_at, it includes late asynchronous provider rejections.
+            $failedAt = $recipient->updated_at;
+            $availableAt = $failedAt?->copy()->addHours(24 * (1 + min(2, $recipient->recovery_count)));
+            $retry = $availableAt !== null && now()->gte($availableAt);
+            $label = $retry ? 'Retry available' : 'Waiting period';
+            $hint = $retry
+                ? 'Meta withheld this marketing message. The waiting period has passed; you can select it for a manual retry. Delivery is still subject to Meta limits.'
+                : 'Meta withheld this marketing message. Wait at least 24 hours after the last failure before retrying. Repeated failures use a longer waiting period.';
+            if (! $availableAt) {
+                $hint = 'The failure time is unavailable. Review this message before creating a new send.';
+            }
+        } elseif ($undeliverable) {
+            $category = 'undeliverable';
+            $label = 'Check recipient';
+            $hint = 'Meta could not deliver to this recipient. Confirm the full WhatsApp number and ask the customer to message your business, accept the latest WhatsApp terms and update their app. This error cannot be retried in bulk here.';
         } elseif ($kind === 'transient' || preg_match('/\b(130429|131000|131016|131056|429|503)\b/', $text)) {
+            $category = 'transient';
             $retry = true;
+            $label = 'Retry available';
             $hint = 'Temporary provider rejection. Retry uses the normal paced queue and rechecks consent.';
-        } elseif (preg_match('/\b(190|10|200)\b/', $text)) {
+        } elseif (in_array($code, [190, 10, 200], true)) {
             $hint = 'Repair the account token or permissions, then create a reviewed new send.';
-        } elseif (preg_match('/\b(131009|132000|132001|132012|132015|132016)\b/', $text)) {
+        } elseif (in_array($code, [131009, 132000, 132001, 132012, 132015, 132016], true)) {
             $hint = 'Check template approval, variables, media and the sending WhatsApp account.';
         } elseif (str_contains($text, 'window')) {
             $hint = 'Use an approved template outside the customer service window.';
         }
-        if ($recipient->replied_at || $recipient->recovery_count >= 3 || ! $recipient->contact || app(MarketingConsent::class)->suppressed($recipient->contact) || DB::table('drip_enrollments')->where('campaign_recipient_id', $recipient->id)->exists()) {
+        // Eligibility and the displayed explanation must agree for every guard.
+        if (! $recipient->contact || $recipient->contact->company_id !== $recipient->campaign?->company_id) {
             $retry = false;
+            $label = 'Contact unavailable';
+            $hint = 'A matching contact in this company is required before sending.';
+        } elseif (app(MarketingConsent::class)->suppressed($recipient->contact)) {
+            $retry = false;
+            $label = 'Opted out';
+            $hint = 'This recipient is currently opted out. Marketing retries are blocked.';
+        } elseif ($recipient->replied_at) {
+            $retry = false;
+            $label = 'Customer replied';
+            $hint = 'This customer has already replied. Continue in the inbox instead of retrying the campaign.';
+        } elseif ($recipient->recovery_count >= 3) {
+            $retry = false;
+            $label = 'Retry limit reached';
+            $hint = 'This message has already been recovered three times. Review the recipient and campaign before a new send.';
+        } elseif (DB::table('drip_enrollments')->where('campaign_recipient_id', $recipient->id)->exists()) {
+            $retry = false;
+            $label = 'Managed by sequence';
+            $hint = 'This message belongs to a drip sequence. Review the sequence activity instead of retrying it here.';
+        } elseif (in_array($recipient->campaign?->status, ['cancelled', 'paused', 'failed'], true)) {
+            $retry = false;
+            $label = 'Campaign stopped';
+            $hint = 'This campaign is '.$recipient->campaign->status.'. Review its state in Campaigns before sending again.';
         }
-        if (in_array($recipient->campaign?->status, ['cancelled', 'paused', 'failed'], true)) {
+        if ($recipient->status !== 'failed') {
             $retry = false;
         }
 
-        return ['category' => $kind ?? ($retry ? 'transient' : 'needs-review'), 'hint' => $hint, 'retryable' => $retry];
+        return ['category' => $category, 'label' => $label, 'hint' => $hint, 'retryable' => $retry,
+            'retryAvailableAt' => $category === 'marketing-limit' ? $availableAt?->toIso8601String() : null];
     }
 
     public function retry(int $companyId, array $ids): int

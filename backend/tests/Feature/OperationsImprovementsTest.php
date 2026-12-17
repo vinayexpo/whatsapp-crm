@@ -220,3 +220,43 @@ it('starts observation of an existing conversation without inventing earlier ass
     expect(DB::table('response_cycles')->where('conversation_id', $this->conversation->id)->value('user_id'))->toBe($this->admin->id);
     $this->actingAs($this->admin)->getJson('/api/v1/operations/support')->assertOk()->assertJsonPath('data.metrics.0.replies', 1);
 });
+
+it('allows a manual marketing-limit retry after the waiting period for legacy and coded failures', function (string $reason) {
+    Queue::fake();
+    $campaign = Campaign::factory()->create(['company_id' => $this->company->id, 'status' => 'completed']);
+    $r = CampaignRecipient::create(['campaign_id' => $campaign->id, 'contact_id' => $this->contact->id, 'status' => 'failed', 'failure_reason' => $reason, 'failure_kind' => 'permanent', 'idempotency_key' => 'cooled-down']);
+    DB::table('campaign_recipients')->where('id', $r->id)->update(['updated_at' => now()->subHours(25)]);
+    $this->actingAs($this->admin)->getJson('/api/v1/operations/failures')->assertOk()->assertJsonPath('data.0.retryable', true)->assertJsonPath('data.0.label', 'Retry available');
+    $this->postJson('/api/v1/operations/failures/retry', ['recipients' => [$r->uuid]])->assertOk();
+    Queue::assertPushed(SendCampaignMessage::class, 1);
+})->with([
+    'This message was not delivered to maintain healthy ecosystem engagement.',
+    'Meta 131049: This message was not delivered to maintain healthy ecosystem engagement.',
+]);
+it('blocks early and repeated marketing-limit retries with an explicit availability time', function () {
+    Queue::fake();
+    $campaign = Campaign::factory()->create(['company_id' => $this->company->id, 'status' => 'completed']);
+    $r = CampaignRecipient::create(['campaign_id' => $campaign->id, 'contact_id' => $this->contact->id, 'status' => 'failed', 'failure_reason' => 'Meta 131049: marketing delivery limit', 'idempotency_key' => 'cooldown']);
+    $this->actingAs($this->admin)->getJson('/api/v1/operations/failures')->assertOk()->assertJsonPath('data.0.retryable', false)->assertJsonPath('data.0.label', 'Waiting period')->assertJsonStructure(['data' => [['retryAvailableAt']]]);
+    $this->postJson('/api/v1/operations/failures/retry', ['recipients' => [$r->uuid]])->assertUnprocessable();
+    DB::table('campaign_recipients')->where('id', $r->id)->update(['updated_at' => now()->subHours(25), 'recovery_count' => 1]);
+    $this->getJson('/api/v1/operations/failures')->assertOk()->assertJsonPath('data.0.retryable', false);
+    DB::table('campaign_recipients')->where('id', $r->id)->update(['updated_at' => now()->subHours(49)]);
+    $this->getJson('/api/v1/operations/failures')->assertOk()->assertJsonPath('data.0.retryable', true);
+    Queue::assertNotPushed(SendCampaignMessage::class);
+});
+it('explains undeliverable recipients and keeps opt-outs and campaign stops blocked after cooldown', function () {
+    Queue::fake();
+    $campaign = Campaign::factory()->create(['company_id' => $this->company->id, 'status' => 'completed']);
+    $r = CampaignRecipient::create(['campaign_id' => $campaign->id, 'contact_id' => $this->contact->id, 'status' => 'failed', 'failure_reason' => 'Message undeliverable Message Undeliverable.', 'idempotency_key' => 'undeliverable']);
+    $this->actingAs($this->admin)->getJson('/api/v1/operations/failures')->assertOk()->assertJsonPath('data.0.retryable', false)->assertJsonPath('data.0.label', 'Check recipient')->assertSee('full WhatsApp number');
+    $r->update(['failure_reason' => 'Meta 131049: marketing delivery limit']);
+    DB::table('campaign_recipients')->where('id', $r->id)->update(['updated_at' => now()->subDays(4)]);
+    $campaign->update(['status' => 'paused']);
+    $this->getJson('/api/v1/operations/failures')->assertOk()->assertJsonPath('data.0.label', 'Campaign stopped')->assertJsonPath('data.0.retryable', false);
+    $campaign->update(['status' => 'completed']);
+    $this->contact->forceFill(['marketing_opted_out_at' => now()])->save();
+    $this->getJson('/api/v1/operations/failures')->assertOk()->assertJsonPath('data.0.label', 'Opted out')->assertJsonPath('data.0.retryable', false);
+    $this->postJson('/api/v1/operations/failures/retry', ['recipients' => [$r->uuid]])->assertUnprocessable();
+    Queue::assertNotPushed(SendCampaignMessage::class);
+});
