@@ -4,16 +4,18 @@ namespace App\Models;
 
 use App\Concerns\BelongsToCompany;
 use App\Concerns\HasUuid;
+use Database\Factories\ChatMenuFlowFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ChatMenuFlow extends Model
 {
-    /** @use HasFactory<\Database\Factories\ChatMenuFlowFactory> */
+    /** @use HasFactory<ChatMenuFlowFactory> */
     use BelongsToCompany, HasFactory, HasUuid;
 
     protected $fillable = [
+        'company_id',
         'name',
         'channel',
         'status',

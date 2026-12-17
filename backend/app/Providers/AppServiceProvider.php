@@ -3,9 +3,12 @@
 namespace App\Providers;
 
 use App\Models\ActivityLog;
+use App\Models\AutomationFlow;
 use App\Models\Campaign;
 use App\Models\CampaignRecipient;
+use App\Models\ChatMenuFlow;
 use App\Models\Contact;
+use App\Models\Conversation;
 use App\Models\DailyMetric;
 use App\Models\WhatsappTemplate;
 use App\Observers\CompanyDataObserver;
@@ -24,6 +27,8 @@ use App\Services\ChatFlow\OpenAiChatMenuFlowGeneratorService;
 use App\Services\Notifications\FakePushNotificationService;
 use App\Services\Notifications\PushNotificationServiceInterface;
 use App\Services\Notifications\WebPushNotificationService;
+use App\Services\Operations\SupportTelemetry;
+use App\Services\Operations\WorkflowHistory;
 use App\Services\Voice\FakeVoiceCallQualificationService;
 use App\Services\Voice\FakeVoiceCallService;
 use App\Services\Voice\OpenAiVoiceCallQualificationService;
@@ -88,6 +93,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Conversation::observe(SupportTelemetry::class);
+        AutomationFlow::observe(WorkflowHistory::class);
+        ChatMenuFlow::observe(WorkflowHistory::class);
         foreach ([
             Campaign::class,
             CampaignRecipient::class,

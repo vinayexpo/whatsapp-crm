@@ -73,6 +73,7 @@ const NAV_ITEMS = [
   { label: "Orders", to: "/commerce-orders", icon: ReceiptLongRoundedIcon, hideForAgent: true },
   { label: "Payments", to: "/commerce-payments", icon: ReceiptLongRoundedIcon, hideForAgent: true },
   { label: "Reports", to: "/commerce-reports", icon: AssessmentRoundedIcon, hideForAgent: true, hideForStaff: true },
+  { label: "Operations", to: "/operations", icon: AssessmentRoundedIcon, adminOnly: true },
   { label: "Settings", to: "/settings", icon: SettingsRoundedIcon },
 ];
 
@@ -115,6 +116,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
       <List sx={{ px: 1.5, flex: 1 }}>
         {NAV_ITEMS.filter(
           (item) =>
+            !(item.adminOnly && currentUser?.role !== "admin") &&
             !(item.hideForAgent && currentUser?.role === "agent") &&
             !(item.hideForStaff && currentUser?.role === "staff") &&
             !(item.commerceOnly && (currentUser?.role === "branch_manager" || currentUser?.role === "staff")),

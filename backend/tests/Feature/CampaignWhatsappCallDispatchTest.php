@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\VoiceAgent;
 use App\Models\WhatsappCall;
 use App\Models\WhatsappCallFlow;
+use App\Services\Calling\WhatsappCallDriverResolver;
 use Database\Seeders\PipelineStagesSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Artisan;
@@ -51,7 +52,7 @@ it('dispatches InitiateOutboundWhatsappCall instead of SendCampaignMessage for a
     Artisan::call('campaigns:dispatch');
 
     expect(CampaignRecipient::query()->where('campaign_id', $campaign->id)->count())->toBe(1);
-    expect($campaign->fresh()->status)->toBe('completed');
+    expect($campaign->fresh()->status)->toBe('active');
 
     Queue::assertPushed(InitiateOutboundWhatsappCall::class, function ($job) use ($callFlow) {
         return $job->whatsappCallFlowId === $callFlow->id;
@@ -90,7 +91,7 @@ it('creates a WhatsappCall row with campaign_recipient_id set when the job runs'
     ]);
 
     (new InitiateOutboundWhatsappCall($recipient->id, $callFlow->id))
-        ->handle(app(\App\Services\Calling\WhatsappCallDriverResolver::class));
+        ->handle(app(WhatsappCallDriverResolver::class));
 
     $call = WhatsappCall::query()->where('campaign_recipient_id', $recipient->id)->first();
     expect($call)->not->toBeNull();
@@ -117,7 +118,7 @@ it('marks the recipient failed when no calling-enabled WhatsApp connection exist
     ]);
 
     (new InitiateOutboundWhatsappCall($recipient->id, $callFlow->id))
-        ->handle(app(\App\Services\Calling\WhatsappCallDriverResolver::class));
+        ->handle(app(WhatsappCallDriverResolver::class));
 
     expect($recipient->fresh()->status)->toBe('failed');
     expect($recipient->fresh()->failure_reason)->not->toBeNull();

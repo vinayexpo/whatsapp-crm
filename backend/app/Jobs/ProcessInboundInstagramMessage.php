@@ -41,6 +41,9 @@ class ProcessInboundInstagramMessage implements ShouldQueue
         foreach (data_get($event->payload, 'entry', []) as $entry) {
             foreach (data_get($entry, 'messaging', []) as $messagingEvent) {
                 $connection = $this->resolveConnection(data_get($messagingEvent, 'recipient.id') ?? data_get($entry, 'id'));
+                if ($connection) {
+                    $connection->forceFill(['last_webhook_at' => now(), ...(empty($messagingEvent['message']) ? [] : ['last_inbound_at' => now()])])->save();
+                }
                 if (data_get($messagingEvent, 'message.attachments.0.type') === 'story_mention') {
                     if ($connection) {
                         $this->storeInboundStoryMention($messagingEvent, $connection);

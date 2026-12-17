@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\AnalyticsController;
 use App\Http\Controllers\Api\V1\ApiConnectionController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\AutomationFlowController;
+use App\Http\Controllers\Api\V1\BookingController;
 use App\Http\Controllers\Api\V1\BranchController;
 use App\Http\Controllers\Api\V1\CampaignController;
 use App\Http\Controllers\Api\V1\CatalogSyncController;
@@ -38,6 +39,7 @@ use App\Http\Controllers\Api\V1\MetaAdsWorkspaceController;
 use App\Http\Controllers\Api\V1\NativeFlowFormController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\NotificationPreferenceController;
+use App\Http\Controllers\Api\V1\OperationsController;
 use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Api\V1\OrderSessionController;
 use App\Http\Controllers\Api\V1\OrderStatusController;
@@ -398,6 +400,34 @@ Route::prefix('v1')->group(function () {
         Route::get('/commerce/order-statuses', [OrderStatusController::class, 'index']);
         Route::patch('/commerce/order-statuses/{orderStatus}', [OrderStatusController::class, 'update']);
 
+        Route::prefix('operations')->controller(OperationsController::class)->group(function () {
+            Route::get('/health', 'health');
+            Route::post('/health/{apiConnection}/check', 'check')->middleware('throttle:10,1');
+            Route::get('/failures', 'failures');
+            Route::post('/failures/retry', 'retry')->middleware('throttle:10,1');
+            Route::get('/workflows', 'workflows');
+            Route::get('/workflows/{automationFlow}', 'history');
+            Route::post('/workflows/{automationFlow}/preview', 'preview');
+            Route::post('/workflows/{automationFlow}/restore/{revision}', 'restore');
+            Route::get('/menus/{chatMenuFlow}', 'menuHistory');
+            Route::post('/menus/{chatMenuFlow}/preview', 'menuPreview');
+            Route::post('/menus/{chatMenuFlow}/restore/{revision}', 'menuRestore');
+            Route::get('/support', 'support');
+            Route::put('/escalation', 'escalation');
+            Route::get('/ai', 'ai');
+            Route::put('/ai/settings', 'aiSettings');
+            Route::post('/ai/reviews/{record}', 'review');
+        });
+        Route::controller(BookingController::class)->group(function () {
+            Route::get('/bookings', 'index');
+            Route::post('/bookings/services', 'save');
+            Route::put('/bookings/services/{bookingService}', 'save');
+            Route::get('/bookings/services/{bookingService}/slots', 'slots');
+            Route::post('/bookings/services/{bookingService}/reserve', 'reserve');
+            Route::post('/bookings/services/{bookingService}/key', 'key')->middleware('throttle:5,1');
+            Route::post('/bookings/appointments/{appointment}/cancel', 'cancel');
+        });
+
         Route::get('/activity-logs', [ActivityLogController::class, 'index']);
 
         Route::get('/companies', [CompanyController::class, 'index']);
@@ -424,3 +454,5 @@ Route::prefix('v1')->group(function () {
         });
     });
 });
+
+Route::match(['GET', 'POST', 'DELETE'], '/booking/{uuid}', [BookingController::class, 'external'])->middleware('throttle:60,1');

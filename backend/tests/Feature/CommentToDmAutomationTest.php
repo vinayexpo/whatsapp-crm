@@ -42,6 +42,7 @@ it('matches a comment-received flow with a keyword filter and sends an instagram
     ]);
 
     $flow = AutomationFlow::factory()->create([
+        'company_id' => $company->id,
         'status' => 'active',
         'trigger' => ['type' => 'comment-received', 'channel' => 'instagram', 'keyword' => 'price'],
         'actions' => [['id' => 'act-1', 'type' => 'send-instagram-dm', 'value' => 'Thanks for asking! Here is our price list.']],
@@ -70,6 +71,7 @@ it('does not trigger a comment-received flow when the keyword is absent', functi
     [$company, $contact, $comment] = createInstagramComment('Love this photo!');
 
     AutomationFlow::factory()->create([
+        'company_id' => $company->id,
         'status' => 'active',
         'trigger' => ['type' => 'comment-received', 'channel' => 'instagram', 'keyword' => 'price'],
         'actions' => [['id' => 'act-1', 'type' => 'send-instagram-dm', 'value' => 'Here is our price list.']],
@@ -89,6 +91,7 @@ it('matches a comment-received flow with no keyword against any comment text', f
     [$company, $contact, $comment] = createInstagramComment('Random comment');
 
     AutomationFlow::factory()->create([
+        'company_id' => $company->id,
         'status' => 'active',
         'trigger' => ['type' => 'comment-received', 'channel' => 'instagram'],
         'actions' => [['id' => 'act-1', 'type' => 'send-instagram-dm', 'value' => 'Thanks for commenting!']],

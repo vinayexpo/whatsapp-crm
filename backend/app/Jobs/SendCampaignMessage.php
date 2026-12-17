@@ -213,6 +213,7 @@ class SendCampaignMessage implements ShouldBeUnique, ShouldQueue
             $recipient->update([
                 'status' => $retryable ? 'pending' : 'failed',
                 'failure_reason' => $this->describeSendFailure($e, $template),
+                'failure_kind' => $retryable ? 'transient' : ($e instanceof RequestException ? 'permanent' : 'ambiguous'),
             ]);
             // Timeouts are ambiguous: never blindly duplicate a message Meta
             // might already have accepted. Only explicit provider rejections retry.

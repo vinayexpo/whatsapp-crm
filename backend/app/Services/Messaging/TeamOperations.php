@@ -20,6 +20,7 @@ class TeamOperations
             'routing' => 'manual', 'agents' => [], 'rules' => [], 'timezone' => 'Asia/Kolkata',
             'hoursEnabled' => false, 'hours' => [], 'holidays' => [],
             'awayMessage' => '', 'slaMinutes' => 30, 'messagesPerMinute' => 60,
+            'escalationEnabled' => false, 'escalationReassign' => false, 'escalationAgents' => [],
         ], Company::findOrFail($companyId)->support_settings ?? []);
     }
 

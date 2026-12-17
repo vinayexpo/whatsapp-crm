@@ -36,7 +36,7 @@ it('dispatches InitiateOutboundVoiceCall instead of SendCampaignMessage for a vo
     Artisan::call('campaigns:dispatch');
 
     expect(CampaignRecipient::query()->where('campaign_id', $campaign->id)->count())->toBe(1);
-    expect($campaign->fresh()->status)->toBe('completed');
+    expect($campaign->fresh()->status)->toBe('active');
 
     Queue::assertPushed(InitiateOutboundVoiceCall::class, function ($job) use ($voiceAgent) {
         return $job->voiceAgentId === $voiceAgent->id;

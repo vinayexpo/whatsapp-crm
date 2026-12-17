@@ -37,16 +37,17 @@ it('matches a no-reply flow for a conversation silent for more than 24 hours', f
     [$company, $contact, $conversation] = createStaleConversation();
 
     $flow = AutomationFlow::factory()->create([
+        'company_id' => $company->id,
         'status' => 'active',
         'trigger' => ['type' => 'no-reply', 'channel' => 'both'],
-        'actions' => [['id' => 'act-1', 'type' => 'send-message', 'value' => 'Still there?']],
+        'actions' => [['id' => 'act-1', 'type' => 'add-tag', 'value' => 'Needs follow-up']],
     ]);
 
     (new EvaluateAutomationFlows($conversation->id, null, false, null, null, true))->handle();
 
     $message = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'outbound')->first();
-    expect($message)->not->toBeNull();
-    expect($message->text)->toBe('Still there?');
+    expect($message)->toBeNull();
+    expect($contact->tags()->where('name', 'Needs follow-up')->exists())->toBeTrue();
     expect($flow->fresh()->triggered_count)->toBe(1);
 });
 
@@ -59,9 +60,10 @@ it('does not dispatch the no-reply check via the command when the last message w
     ]);
 
     AutomationFlow::factory()->create([
+        'company_id' => $company->id,
         'status' => 'active',
         'trigger' => ['type' => 'no-reply', 'channel' => 'both'],
-        'actions' => [['id' => 'act-1', 'type' => 'send-message', 'value' => 'Still there?']],
+        'actions' => [['id' => 'act-1', 'type' => 'add-tag', 'value' => 'Needs follow-up']],
     ]);
 
     $this->artisan(CheckNoReplyConversations::class)->assertSuccessful();
@@ -74,15 +76,17 @@ it('dispatches the no-reply automation for stale conversations via the scheduled
     [$company, $contact, $conversation] = createStaleConversation();
 
     AutomationFlow::factory()->create([
+        'company_id' => $company->id,
         'status' => 'active',
         'trigger' => ['type' => 'no-reply', 'channel' => 'both'],
-        'actions' => [['id' => 'act-1', 'type' => 'send-message', 'value' => 'Still there?']],
+        'actions' => [['id' => 'act-1', 'type' => 'add-tag', 'value' => 'Needs follow-up']],
     ]);
 
     $this->artisan(CheckNoReplyConversations::class)->assertSuccessful();
 
     expect($conversation->fresh()->no_reply_notified_at)->not->toBeNull();
-    expect(Message::query()->where('conversation_id', $conversation->id)->where('direction', 'outbound')->exists())->toBeTrue();
+    expect(Message::query()->where('conversation_id', $conversation->id)->where('direction', 'outbound')->exists())->toBeFalse();
+    expect($contact->tags()->where('name', 'Needs follow-up')->exists())->toBeTrue();
 });
 
 it('does not re-check a conversation that was already notified', function () {
@@ -90,9 +94,10 @@ it('does not re-check a conversation that was already notified', function () {
     $conversation->update(['no_reply_notified_at' => now()]);
 
     AutomationFlow::factory()->create([
+        'company_id' => $company->id,
         'status' => 'active',
         'trigger' => ['type' => 'no-reply', 'channel' => 'both'],
-        'actions' => [['id' => 'act-1', 'type' => 'send-message', 'value' => 'Still there?']],
+        'actions' => [['id' => 'act-1', 'type' => 'add-tag', 'value' => 'Needs follow-up']],
     ]);
 
     $this->artisan(CheckNoReplyConversations::class)->assertSuccessful();

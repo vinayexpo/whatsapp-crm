@@ -105,6 +105,7 @@ it('matches a story-mention flow and sends an instagram dm', function () {
     ]);
 
     $flow = AutomationFlow::factory()->create([
+        'company_id' => $company->id,
         'status' => 'active',
         'trigger' => ['type' => 'story-mention', 'channel' => 'instagram'],
         'actions' => [['id' => 'act-1', 'type' => 'send-instagram-dm', 'value' => 'Thanks for the shoutout!']],
@@ -133,6 +134,7 @@ it('does not match a story-mention flow scoped to a different channel', function
     ]);
 
     AutomationFlow::factory()->create([
+        'company_id' => $company->id,
         'status' => 'active',
         'trigger' => ['type' => 'story-mention', 'channel' => 'whatsapp'],
         'actions' => [['id' => 'act-1', 'type' => 'send-instagram-dm', 'value' => 'Thanks for the shoutout!']],

@@ -13,6 +13,7 @@ use App\Models\CommerceStore;
 use App\Models\PaidAdAccount;
 use App\Models\PaidAdCampaign;
 use App\Services\Messaging\DripEngine;
+use App\Services\Operations\SupportTelemetry;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -52,3 +53,5 @@ Schedule::call(function () {
 Schedule::call(fn () => app(DripEngine::class)->tick())->name('drip-sequences')->everyMinute()->withoutOverlapping();
 
 Schedule::call(fn () => DB::table('conversation_presence')->where('last_seen_at', '<', now()->subDay())->delete())->name('expire-inbox-presence')->hourly()->withoutOverlapping();
+
+Schedule::call(fn () => app(SupportTelemetry::class)->escalate())->name('support-escalations')->everyMinute()->withoutOverlapping();

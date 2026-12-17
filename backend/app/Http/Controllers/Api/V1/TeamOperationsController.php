@@ -113,7 +113,7 @@ class TeamOperationsController extends Controller
             'mentions.*' => ['uuid', Rule::exists('users', 'uuid')->where('company_id', $conversation->company_id)]]);
         DB::table('conversation_notes')->insert(['conversation_id' => $conversation->id, 'user_id' => $request->user()->id,
             'body' => $data['body'], 'mentions' => json_encode($data['mentions'] ?? []), 'created_at' => now(), 'updated_at' => now()]);
-        User::where('company_id', $conversation->company_id)->whereIn('uuid', $data['mentions'] ?? [])->each(fn ($user) => $notifications->notify($user, 'internal_mention', 'Mentioned in an internal note', $request->user()->name.' mentioned you in a conversation.', ['conversationId' => $conversation->uuid, 'contactId' => $conversation->contact->uuid]));
+        User::where('company_id', $conversation->company_id)->whereIn('uuid', $data['mentions'] ?? [])->each(fn ($user) => $notifications->notify($user, 'automation_triggered', 'Mentioned in an internal note', $request->user()->name.' mentioned you in a conversation.', ['conversationId' => $conversation->uuid, 'contactId' => $conversation->contact->uuid]));
 
         return response()->json(['message' => 'Private note added.'], 201);
     }

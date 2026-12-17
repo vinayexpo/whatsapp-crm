@@ -9,6 +9,7 @@ use App\Models\ChatMenuFlow;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Services\Messaging\MessagingDriverResolver;
+use App\Services\Operations\WorkflowHistory;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -151,6 +152,11 @@ class ChatMenuFlowEngine
      * @param  array<string, mixed>  $node
      */
     private function enterNode(Conversation $conversation, ChatMenuFlow $flow, array $node, array $visited = []): void
+    {
+        app(WorkflowHistory::class)->execute($flow, $conversation, fn () => $this->processNode($conversation, $flow, $node, $visited), [['type' => $node['type'] ?? 'menu', 'nodeId' => $node['id'], 'status' => 'attempted']]);
+    }
+
+    private function processNode(Conversation $conversation, ChatMenuFlow $flow, array $node, array $visited = []): void
     {
         if (in_array($node['id'], $visited, true) || count($visited) > 30) {
             throw ValidationException::withMessages(['nodes' => 'Condition branches contain a cycle.']);

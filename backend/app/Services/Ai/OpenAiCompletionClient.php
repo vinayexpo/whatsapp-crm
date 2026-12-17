@@ -3,6 +3,7 @@
 namespace App\Services\Ai;
 
 use App\Models\AiAssistantSetting;
+use App\Services\Operations\AiGovernance;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -28,7 +29,14 @@ class OpenAiCompletionClient
             return null;
         }
 
+        $reservation = app(AiGovernance::class)->reserve($settings, $messages, $logContext);
+        if (! $reservation) {
+            return null;
+        }
+        $completed = false;
+
         $payload = [
+            'max_tokens' => $reservation['maxTokens'],
             'model' => $model,
             'messages' => $messages,
         ];
@@ -60,6 +68,9 @@ class OpenAiCompletionClient
                 return null;
             }
 
+            app(AiGovernance::class)->finish($reservation, $response->json('usage'), $content);
+            $completed = true;
+
             return trim($content);
         } catch (Throwable $e) {
             Log::warning('OpenAI-compatible completion request errored', array_merge($logContext, [
@@ -67,6 +78,10 @@ class OpenAiCompletionClient
             ]));
 
             return null;
+        } finally {
+            if (! $completed) {
+                app(AiGovernance::class)->finish($reservation, isset($response) ? $response->json('usage') : null, null);
+            }
         }
     }
 

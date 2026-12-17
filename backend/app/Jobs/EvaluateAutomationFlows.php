@@ -19,6 +19,7 @@ use App\Services\Commerce\CommerceMessageSender;
 use App\Services\Messaging\AutomationConditions;
 use App\Services\Messaging\MessagingDriverResolver;
 use App\Services\Notifications\NotificationDispatchService;
+use App\Services\Operations\WorkflowHistory;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Str;
@@ -54,7 +55,7 @@ class EvaluateAutomationFlows implements ShouldQueue
 
             foreach ($flows as $flow) {
                 if ($this->matchesCommentTrigger($flow, $comment)) {
-                    $this->runCommentActions($flow, $comment, app(MessagingDriverResolver::class));
+                    app(WorkflowHistory::class)->execute($flow, null, fn () => $this->runCommentActions($flow, $comment, app(MessagingDriverResolver::class)));
                 }
             }
 
@@ -70,7 +71,7 @@ class EvaluateAutomationFlows implements ShouldQueue
 
             foreach ($flows as $flow) {
                 if ($this->matchesStoryMentionTrigger($flow, $mention)) {
-                    $this->runStoryMentionActions($flow, $mention, app(MessagingDriverResolver::class));
+                    app(WorkflowHistory::class)->execute($flow, null, fn () => $this->runStoryMentionActions($flow, $mention, app(MessagingDriverResolver::class)));
                 }
             }
 
@@ -88,7 +89,7 @@ class EvaluateAutomationFlows implements ShouldQueue
 
             foreach ($flows as $flow) {
                 if ($this->matchesNoReplyTrigger($flow, $conversation)) {
-                    $this->runActions($flow, $conversation, $contact);
+                    app(WorkflowHistory::class)->execute($flow, $conversation, fn () => $this->runActions($flow, $conversation, $contact));
                 }
             }
 
@@ -105,7 +106,7 @@ class EvaluateAutomationFlows implements ShouldQueue
 
         foreach ($flows as $flow) {
             if ($this->matchesTrigger($flow, $conversation, $message)) {
-                $this->runActions($flow, $conversation, $contact);
+                app(WorkflowHistory::class)->execute($flow, $conversation, fn () => $this->runActions($flow, $conversation, $contact));
             }
         }
     }

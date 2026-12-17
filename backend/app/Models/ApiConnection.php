@@ -35,6 +35,7 @@ class ApiConnection extends Model
             'app_secret' => 'encrypted',
             'registration_pin' => 'encrypted',
             'connected_at' => 'datetime',
+            'last_webhook_at' => 'datetime', 'last_inbound_at' => 'datetime', 'health_checked_at' => 'datetime', 'health_details' => 'array',
             'calling_enabled' => 'boolean',
             'calling_verified_at' => 'datetime',
             'smb_app_linked_at' => 'datetime',

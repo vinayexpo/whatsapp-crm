@@ -13,6 +13,7 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\User;
 use App\Services\Messaging\MessagingDriverResolver;
+use App\Services\Operations\SupportTelemetry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -155,6 +156,7 @@ class ConversationController extends Controller
             'no_reply_notified_at' => null,
         ]);
 
+        app(SupportTelemetry::class)->reply($conversation, $request->user()->id);
         $conversation->forceFill(['first_agent_reply_at' => $conversation->first_agent_reply_at ?? ($conversation->first_inbound_at ? now() : null), 'waiting_since' => null])->save();
         MessageReceived::dispatch($message->load('conversation'));
         ConversationUpdated::dispatch($conversation);

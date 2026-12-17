@@ -15,6 +15,8 @@ Creative Connects is an AI-powered customer communication and business managemen
 - **WhatsApp payments:** Configure company-specific India/Razorpay checkout, send payment requests, verify provider receipts and track payment status.
 - **Meta Ads:** Build campaigns with multiple ad sets for Facebook, Instagram and eligible WhatsApp Status placements. Use image, video and carousel creatives, app promotion, catalog sales, AI drafts, conversion goals, lead forms, custom/lookalike audiences, reviewed two-way sync, placement reports and opt-in spend pauses. Create reusable Meta assets and register A/B experiments. Publishing creates paused ads. Meta permissions, eligibility and tracking setup apply; Status cannot be used in A/B tests.
 - **Analytics:** Review conversation activity, campaign performance, sales pipeline and commerce reports. Track campaign clicks, attributed paid orders and net revenue after reported refunds, with separate currencies and ROI from dated campaign costs.
+- **Operations:** Check company connection health, review and safely retry temporary campaign failures, preview and restore workflows, configure SLA escalation, review AI answers and budgets, and report historical agent assignments and business-hours response times.
+- **Appointments:** Manage service availability, reserve and cancel slots, connect native WhatsApp form submissions, and integrate custom websites using a signed booking API.
 - **Team management:** Manage team members, roles, permissions and company settings.
 - **Platform management:** Superadmins manage companies, users, account status, usage and activity history.
 
@@ -49,3 +51,5 @@ Industry pages show practical AI and automation examples for answering questions
 Feature availability depends on account permissions and connected services. Industry demonstrations use sample data; staff confirm bookings, availability and individual decisions.
 
 For configuration and behavior of the team and workflow tools, see [Team inbox and workflow modules](docs/team-and-workflow-modules.md).
+
+For diagnostics, recovery safeguards and booking API usage, see [Operations improvements](docs/operations-improvements.md).

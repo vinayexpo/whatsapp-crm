@@ -55,6 +55,10 @@ class ProcessInboundWhatsAppMessage implements ShouldQueue
         foreach (data_get($event->payload, 'entry', []) as $entry) {
             foreach (data_get($entry, 'changes', []) as $change) {
                 $value = data_get($change, 'value', []);
+                $healthConnection = ApiConnection::where('channel', 'whatsapp')->where('phone_number_id', data_get($value, 'metadata.phone_number_id'))->first();
+                if ($healthConnection) {
+                    $healthConnection->forceFill(['last_webhook_at' => now(), ...(empty($value['messages']) ? [] : ['last_inbound_at' => now()])])->save();
+                }
 
                 if (($change['field'] ?? null) === 'message_template_status_update') {
                     $this->applyTemplateStatusUpdate((string) ($entry['id'] ?? ''), $value);
@@ -280,6 +284,12 @@ class ProcessInboundWhatsAppMessage implements ShouldQueue
             return [$conversation, $message, $isNewContact, $isNewConversation];
         });
 
+        if (data_get($inboundMessage, 'interactive.type') === 'nfm_reply') {
+            $bookingResponse = json_decode(data_get($inboundMessage, 'interactive.nfm_reply.response_json', '{}'), true);
+            if (is_array($bookingResponse)) {
+                ProcessBookingForm::dispatch($message->id, $bookingResponse)->afterCommit();
+            }
+        }
         $optedOut = app(MarketingConsent::class)->receive($conversation, $message->text ?? '');
         app(TeamOperations::class)->inbound($conversation, $message);
         app(DripEngine::class)->inbound($conversation, $message, $optedOut);
