@@ -15,6 +15,7 @@ use App\Models\Message;
 use App\Models\OrderSession;
 use App\Models\PipelineStage;
 use App\Models\WhatsappTemplate;
+use App\Services\Messaging\MarketingConsent;
 use App\Services\Messaging\MessagingDriverResolver;
 use Illuminate\Support\Facades\DB;
 
@@ -93,7 +94,7 @@ class CartRecovery
                 $q->where('phone', $cart->phone)->orWhere('handle', ltrim($cart->phone, '+'))->orWhere('handle', $cart->phone);
             })->first();
             // Customer opt-outs apply to every source, even when a store resubmits consent.
-            if ($contact?->trashed() || $contact?->recovery_opted_out_at) {
+            if ($contact?->trashed() || $contact?->recovery_opted_out_at || ($contact && app(MarketingConsent::class)->suppressed($contact))) {
                 return;
             }
             if (CommerceCart::where('company_id', $cart->company_id)->where('phone', $cart->phone)->whereNotNull('opted_out_at')->exists()) {
@@ -137,7 +138,7 @@ class CartRecovery
             DB::afterCommit(function () use ($cart, $settings, $attempt, $message, $connection, $template, $value, $conversation, $layout, $link) {
                 $fresh = $cart->fresh();
                 if (! $fresh || $fresh->status !== 'active' || $fresh->opted_out_at || empty($settings->fresh()?->settings['recovery']['enabled']) ||
-                    $conversation->contact()->first()?->recovery_opted_out_at) {
+                    $conversation->contact()->first()?->recovery_opted_out_at || app(MarketingConsent::class)->suppressed($conversation->contact()->first())) {
                     $attempt->update(['status' => 'skipped', 'reason' => 'Recovery stopped before provider submission.']);
 
                     return;

@@ -1,3 +1,4 @@
+import { NativeFormsPanel } from "~/components/templates/native-forms-panel";
 import { useEffect, useMemo, useState } from "react";
 import Box from "@mui/material/Box";
 import Stack from "@mui/material/Stack";
@@ -47,6 +48,8 @@ export default function Templates() {
   const [connections, setConnections] = useState<ApiConnection[]>([]);
   const [connectionId, setConnectionId] = useState<string>("");
   const [templates, setTemplates] = useState<WhatsappTemplate[]>([]);
+  const [refreshTick, setRefreshTick] = useState(0);
+  useEffect(() => { const timer = setInterval(() => { if (document.visibilityState === "visible") setRefreshTick(t => t + 1); }, 15000); return () => clearInterval(timer); }, []);
   const [page, setPage] = useState(1);
   const [lastPage, setLastPage] = useState(1);
   const [builderOpen, setBuilderOpen] = useState(false);
@@ -112,7 +115,7 @@ export default function Templates() {
     return () => {
       cancelled = true;
     };
-  }, [connectionId, page, debouncedSearch, statusFilter, templatesRevision]);
+  }, [connectionId, page, debouncedSearch, statusFilter, templatesRevision, refreshTick]);
 
   function openCreate() {
     setAiFirst(false);
@@ -211,6 +214,7 @@ export default function Templates() {
             </Stack>
           </Stack>
 
+          <NativeFormsPanel key={connectionId} connectionId={connectionId} />
           {error && (
             <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>
               {error}

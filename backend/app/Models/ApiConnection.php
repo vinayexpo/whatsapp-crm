@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Concerns\BelongsToCompany;
 use App\Concerns\HasUuid;
+use Database\Factories\ApiConnectionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\Log;
 
 class ApiConnection extends Model
 {
-    /** @use HasFactory<\Database\Factories\ApiConnectionFactory> */
+    /** @use HasFactory<ApiConnectionFactory> */
     use BelongsToCompany, HasFactory, HasUuid;
 
     protected $fillable = [
@@ -23,6 +24,7 @@ class ApiConnection extends Model
 
     protected $hidden = [
         'access_token',
+        'registration_pin',
         'app_secret',
     ];
 
@@ -31,6 +33,7 @@ class ApiConnection extends Model
         return [
             'access_token' => 'encrypted',
             'app_secret' => 'encrypted',
+            'registration_pin' => 'encrypted',
             'connected_at' => 'datetime',
             'calling_enabled' => 'boolean',
             'calling_verified_at' => 'datetime',

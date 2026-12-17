@@ -22,10 +22,14 @@ use App\Models\WhatsappCall;
 use App\Models\WhatsappTemplate;
 use App\Scopes\CompanyScope;
 use App\Services\ChatFlow\ChatMenuFlowEngine;
+use App\Services\Commerce\CommerceMessageSender;
 use App\Services\Commerce\CommerceOrderEngine;
 use App\Services\Commerce\NativeCatalogCart;
 use App\Services\Commerce\Payments\WhatsAppPayPaymentService;
 use App\Services\Messaging\CampaignDeliveryFailure;
+use App\Services\Messaging\DripEngine;
+use App\Services\Messaging\MarketingConsent;
+use App\Services\Messaging\TeamOperations;
 use App\Services\Messaging\WhatsAppMediaDownloader;
 use App\Services\Notifications\NotificationDispatchService;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -197,13 +201,18 @@ class ProcessInboundWhatsAppMessage implements ShouldQueue
 
             $interactiveReplyId = null;
 
+            if ($type === 'button') {
+                $interactiveReplyId = data_get($inboundMessage, 'button.payload');
+                $text = data_get($inboundMessage, 'button.text', $text);
+            }
+
             if ($type === 'interactive') {
                 $interactiveType = data_get($inboundMessage, 'interactive.type');
                 $reply = data_get($inboundMessage, "interactive.{$interactiveType}");
 
                 if ($reply) {
                     $interactiveReplyId = $reply['id'] ?? null;
-                    $text = $reply['title'] ?? $text;
+                    $text = $interactiveType === 'nfm_reply' ? 'Form response: '.($reply['response_json'] ?? '{}') : ($reply['title'] ?? $text);
                 }
             }
 
@@ -271,6 +280,9 @@ class ProcessInboundWhatsAppMessage implements ShouldQueue
             return [$conversation, $message, $isNewContact, $isNewConversation];
         });
 
+        $optedOut = app(MarketingConsent::class)->receive($conversation, $message->text ?? '');
+        app(TeamOperations::class)->inbound($conversation, $message);
+        app(DripEngine::class)->inbound($conversation, $message, $optedOut);
         CampaignRecipient::markMostRecentAsRepliedForContact($conversation->contact_id);
 
         if ($isNewContact) {
@@ -302,6 +314,12 @@ class ProcessInboundWhatsAppMessage implements ShouldQueue
                 "New message from {$profileName}",
                 ['conversationId' => $conversation->uuid],
             ));
+
+        if ($optedOut) {
+            app(CommerceMessageSender::class)->send($conversation, 'Marketing messages and cart reminders stopped. Reply START to subscribe to marketing again.');
+
+            return;
+        }
 
         $handledByCommerce = ($inboundMessage['type'] ?? '') === 'order'
             ? app(NativeCatalogCart::class)->receive($conversation, $inboundMessage['order'] ?? [])

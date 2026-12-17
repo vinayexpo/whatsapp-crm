@@ -14,7 +14,7 @@ class GraphApiTemplateService implements TemplateSyncServiceInterface
     public function fetchTemplates(ApiConnection $connection): array
     {
         $response = Http::withToken($connection->access_token)
-            ->get("https://graph.facebook.com/v20.0/{$connection->waba_id}/message_templates", [
+            ->get($this->url("{$connection->waba_id}/message_templates"), [
                 'fields' => 'id,name,language,category,status,components',
                 'limit' => 100,
             ])
@@ -48,7 +48,7 @@ class GraphApiTemplateService implements TemplateSyncServiceInterface
     public function submitTemplate(ApiConnection $connection, WhatsappTemplate $template): array
     {
         $response = Http::withToken($connection->access_token)
-            ->post("https://graph.facebook.com/v20.0/{$connection->waba_id}/message_templates", [
+            ->post($this->url("{$connection->waba_id}/message_templates"), [
                 'name' => $template->name,
                 'language' => $template->language,
                 'category' => strtoupper($template->category),
@@ -71,7 +71,7 @@ class GraphApiTemplateService implements TemplateSyncServiceInterface
         // `file_offset` header. Sending the bytes as a multipart/form-data
         // field (instead of the raw body) makes Meta answer 500.
         $session = Http::withToken($connection->access_token)
-            ->post("https://graph.facebook.com/v20.0/{$appId}/uploads", [
+            ->post($this->url("{$appId}/uploads"), [
                 'file_name' => $file->getClientOriginalName(),
                 'file_length' => $file->getSize(),
                 'file_type' => $file->getMimeType(),
@@ -83,7 +83,7 @@ class GraphApiTemplateService implements TemplateSyncServiceInterface
         $upload = Http::withToken($connection->access_token)
             ->withHeaders(['file_offset' => '0'])
             ->withBody(file_get_contents($file->getRealPath()), $file->getMimeType())
-            ->post("https://graph.facebook.com/v20.0/{$uploadSessionId}")
+            ->post($this->url("{$uploadSessionId}"))
             ->throw();
 
         return (string) $upload->json('h');
@@ -107,7 +107,7 @@ class GraphApiTemplateService implements TemplateSyncServiceInterface
             "meta:app_id:connection:{$connection->id}",
             now()->addDay(),
             fn () => Http::withToken($connection->access_token)
-                ->get('https://graph.facebook.com/v20.0/app', ['fields' => 'id'])
+                ->get($this->url('app'), ['fields' => 'id'])
                 ->throw()
                 ->json('id'),
         );
@@ -122,7 +122,7 @@ class GraphApiTemplateService implements TemplateSyncServiceInterface
     public function pushTemplateEdits(ApiConnection $connection, WhatsappTemplate $template): array
     {
         $response = Http::withToken($connection->access_token)
-            ->post("https://graph.facebook.com/v20.0/{$template->meta_template_id}", [
+            ->post($this->url("{$template->meta_template_id}"), [
                 'category' => strtoupper($template->category),
                 'components' => $template->components ?? [],
             ])
@@ -131,5 +131,10 @@ class GraphApiTemplateService implements TemplateSyncServiceInterface
         return [
             'status' => strtolower($response->json('status', 'pending')),
         ];
+    }
+
+    private function url(string $path): string
+    {
+        return 'https://graph.facebook.com/'.config('services.meta.graph_version', 'v25.0').'/'.$path;
     }
 }

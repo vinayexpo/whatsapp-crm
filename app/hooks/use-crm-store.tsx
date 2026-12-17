@@ -125,6 +125,8 @@ interface CrmStoreValue {
     wabaId: string;
     phoneNumberId: string;
     waBusinessAppPhoneNumber?: string;
+    coexistence?: boolean;
+    registrationPin?: string;
   }) => Promise<ApiConnection>;
   teamMembers: TeamMember[];
   assignableMembers: TeamMember[];
@@ -888,9 +890,11 @@ export function CrmStoreProvider({ children }: { children: ReactNode }) {
       wabaId: string;
       phoneNumberId: string;
       waBusinessAppPhoneNumber?: string;
+    coexistence?: boolean;
+    registrationPin?: string;
     }) => {
       const created = await apiClient.createWhatsAppEmbeddedSignupConnection(payload);
-      setApiConnections((prev) => [...prev, created]);
+      setApiConnections((prev) => [...prev.filter(c => c.id !== created.id), created]);
       return created;
     },
     [],

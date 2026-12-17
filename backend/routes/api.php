@@ -27,6 +27,7 @@ use App\Http\Controllers\Api\V1\ContactController;
 use App\Http\Controllers\Api\V1\ConversationController;
 use App\Http\Controllers\Api\V1\DailyMetricController;
 use App\Http\Controllers\Api\V1\DeliveryZoneController;
+use App\Http\Controllers\Api\V1\DripSequenceController;
 use App\Http\Controllers\Api\V1\ExternalStoreController;
 use App\Http\Controllers\Api\V1\InventoryController;
 use App\Http\Controllers\Api\V1\MarketingAttributionController;
@@ -34,6 +35,7 @@ use App\Http\Controllers\Api\V1\MetaAdsController;
 use App\Http\Controllers\Api\V1\MetaAdsSyncController;
 use App\Http\Controllers\Api\V1\MetaAdsToolsController;
 use App\Http\Controllers\Api\V1\MetaAdsWorkspaceController;
+use App\Http\Controllers\Api\V1\NativeFlowFormController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\NotificationPreferenceController;
 use App\Http\Controllers\Api\V1\OrderController;
@@ -48,6 +50,7 @@ use App\Http\Controllers\Api\V1\PlatformUserController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\PushSubscriptionController;
 use App\Http\Controllers\Api\V1\TeamMemberController;
+use App\Http\Controllers\Api\V1\TeamOperationsController;
 use App\Http\Controllers\Api\V1\TemplateAiController;
 use App\Http\Controllers\Api\V1\VoiceAgentController;
 use App\Http\Controllers\Api\V1\VoiceCallController;
@@ -121,6 +124,23 @@ Route::prefix('v1')->group(function () {
     Route::post('/auth/setup-superadmin', [AuthController::class, 'setupSuperadmin']);
 
     Route::middleware(['auth:sanctum', EnsureActiveAccount::class])->group(function () {
+        Route::post('/api-connections/{apiConnection}/native-forms', [NativeFlowFormController::class, 'save']);
+        Route::put('/api-connections/{apiConnection}/native-forms/{whatsappFlow}', [NativeFlowFormController::class, 'save']);
+        Route::post('/native-forms/{whatsappFlow}/lifecycle', [NativeFlowFormController::class, 'lifecycle']);
+        Route::get('/team-operations', [TeamOperationsController::class, 'show']);
+        Route::put('/team-operations', [TeamOperationsController::class, 'update']);
+        Route::get('/conversations/{conversation}/collaboration', [TeamOperationsController::class, 'collaboration']);
+        Route::post('/conversations/{conversation}/presence', [TeamOperationsController::class, 'presence']);
+        Route::post('/conversations/{conversation}/notes', [TeamOperationsController::class, 'note']);
+        Route::delete('/conversations/{conversation}/notes/{note}', [TeamOperationsController::class, 'deleteNote']);
+        Route::get('/drip-templates', [DripSequenceController::class, 'templates']);
+        Route::get('/drip-sequences', [DripSequenceController::class, 'index']);
+        Route::post('/drip-sequences', [DripSequenceController::class, 'save']);
+        Route::put('/drip-sequences/{dripSequence}', [DripSequenceController::class, 'save']);
+        Route::delete('/drip-sequences/{dripSequence}', [DripSequenceController::class, 'destroy']);
+        Route::get('/drip-sequences/{dripSequence}/enrollments', [DripSequenceController::class, 'enrollments']);
+        Route::post('/drip-sequences/{dripSequence}/enrollments', [DripSequenceController::class, 'enroll']);
+        Route::post('/drip-sequences/{dripSequence}/stop', [DripSequenceController::class, 'stop']);
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::get('/auth/me', [AuthController::class, 'me']);
         Route::prefix('ads')->middleware('throttle:30,1')->group(function () {

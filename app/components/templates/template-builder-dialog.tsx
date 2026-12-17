@@ -1,3 +1,4 @@
+import { TemplateExtras, emptyExtras, readExtras, extrasInvalid, carouselComponent } from "./template-extras";
 import { useEffect, useState } from "react";
 import Dialog from "@mui/material/Dialog";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -66,15 +67,17 @@ export function TemplateBuilderDialog({
   const [footerText, setFooterText] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [extras, setExtras] = useState(emptyExtras);
   const [buttonEnabled, setButtonEnabled] = useState(false);
   const [buttonText, setButtonText] = useState("Complete order");
   const [buttonUrl, setButtonUrl] = useState("");
   const [buttonExample, setButtonExample] = useState("");
   const originalButtons = template?.components?.find(c => c.type === "BUTTONS")?.buttons ?? [];
-  const preserveButtons = originalButtons.length > 1 || originalButtons.some(b => b.type !== "URL");
+  const preserveButtons = originalButtons.filter(b => b.type === "URL").length > 1 || originalButtons.some(b => !["URL", "QUICK_REPLY", "PHONE_NUMBER"].includes(b.type));
 
   useEffect(() => {
     if (!open) return;
+    setExtras(readExtras(template?.components));
     setAiOpen(aiFirst);
     const button = template?.components?.find(c => c.type === "BUTTONS")?.buttons?.[0];
     setButtonEnabled(button?.type === "URL");
@@ -165,9 +168,16 @@ export function TemplateBuilderDialog({
         ? { example: { body_text: [variables.map((v) => sampleValues[v].trim())] } }
         : {}),
     });
+    if (extras.cards.length) return [...components.filter(c => c.type === "BODY"), carouselComponent(extras)];
     if (footerText.trim()) components.push({ type: "FOOTER" as const, text: footerText.trim() });
     if (preserveButtons) components.push({ type: "BUTTONS", buttons: originalButtons });
     else if (buttonEnabled) components.push({ type: "BUTTONS", buttons: [{ type: "URL", text: buttonText.trim(), url: buttonUrl.trim(), ...(buttonUrl.includes("{{1}}") ? { example: [buttonExample.trim()] } : {}) }] });
+    if (!preserveButtons) {
+      const more = [...extras.replies.map(text => ({ type: "QUICK_REPLY", text: text.trim() })), ...(extras.phone ? [{ type: "PHONE_NUMBER", text: extras.phoneText.trim(), phone_number: extras.phone }] : [])];
+      const buttons = components.find(c => c.type === "BUTTONS");
+      if (buttons) buttons.buttons = [...(buttons.buttons ?? []), ...more];
+      else if (more.length) components.push({ type: "BUTTONS", buttons: more });
+    }
     return components;
   }
 
@@ -179,9 +189,9 @@ export function TemplateBuilderDialog({
 
   async function handleSave() {
     if (
-      buttonInvalid || !bodyText.trim() ||
+      (extrasInvalid(extras) || (!extras.cards.length && buttonInvalid)) || !bodyText.trim() ||
       !name.trim() ||
-      headerNeedsUpload ||
+      (!extras.cards.length && headerNeedsUpload) ||
       uploadingHeader ||
       variables.some((v) => !sampleValues[v]?.trim())
     )
@@ -362,6 +372,7 @@ export function TemplateBuilderDialog({
                 {buttonInvalid && <Typography variant="body2" color="error">Enter a button label, valid HTTPS URL and a full example for a dynamic URL.</Typography>}
               </>}
             </Stack>}
+            {!preserveButtons && <TemplateExtras connectionId={connectionId ?? ""} value={extras} onChange={setExtras} />}
             {variables.length > 0 && (
               <Stack spacing={1.5}>
                 <Typography variant="subtitle2">Sample values for Meta review</Typography>
@@ -458,12 +469,12 @@ export function TemplateBuilderDialog({
           onClick={handleSave}
           disabled={
             saving ||
-            buttonInvalid ||
+            (!extras.cards.length && buttonInvalid) ||
             uploadingHeader ||
             !name.trim() ||
             !bodyText.trim() ||
-            headerNeedsUpload ||
-            variables.some((v) => !sampleValues[v]?.trim())
+            (!extras.cards.length && headerNeedsUpload) ||
+            extrasInvalid(extras) || variables.some((v) => !sampleValues[v]?.trim())
           }
         >
           {template ? "Save changes" : "Save draft"}

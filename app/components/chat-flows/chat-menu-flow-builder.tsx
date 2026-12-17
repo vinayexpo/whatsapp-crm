@@ -1,3 +1,4 @@
+import { FlowCanvas } from "./flow-canvas";
 import { useMemo, useState } from "react";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
@@ -142,7 +143,10 @@ export function ChatMenuFlowBuilder({ flow, onUpdated }: ChatMenuFlowBuilderProp
     const issues = new Map<string, string[]>();
     for (const node of nodes) {
       const nodeProblems: string[] = [];
-      if (!node.message.trim()) nodeProblems.push("Message is empty.");
+      if (node.type === "condition") {
+        if (!node.condition?.value.trim()) nodeProblems.push("Enter a condition value.");
+      }
+      if (node.type !== "condition" && !node.message.trim()) nodeProblems.push("Message is empty.");
       if (node.message.length > MESSAGE_MAX) nodeProblems.push(`Message exceeds ${MESSAGE_MAX} characters.`);
       const listButtonLabel = node.listButtonLabel ?? "";
       if (node.buttons.length > 3 && listButtonLabel.length > LIST_BUTTON_LABEL_MAX) {
@@ -177,15 +181,16 @@ export function ChatMenuFlowBuilder({ flow, onUpdated }: ChatMenuFlowBuilderProp
 
       const cleanedNodes = nodes
         .map((node) => ({
+          ...node,
           id: node.id.trim(),
-          type: node.buttons.length > 0 ? ("menu" as ChatMenuFlowNodeType) : ("content" as ChatMenuFlowNodeType),
+          type: node.type === "condition" ? ("condition" as ChatMenuFlowNodeType) : node.buttons.length > 0 ? ("menu" as ChatMenuFlowNodeType) : ("content" as ChatMenuFlowNodeType),
           message: node.message.trim(),
           renderAs: node.buttons.length > 3 ? ("list" as const) : ("button" as const),
           listButtonLabel:
             node.buttons.length > 3 && (node.listButtonLabel ?? "").trim() ? (node.listButtonLabel ?? "").trim() : null,
           buttons: node.buttons.map((b) => ({ id: b.id.trim(), label: b.label.trim(), nextNodeId: b.nextNodeId.trim() })),
         }))
-        .filter((node) => node.id && node.message);
+        .filter((node) => node.id && (node.message || node.type === "condition"));
 
       if (cleanedNodes.length === 0) {
         setError("Add at least one step with a message.");
@@ -246,12 +251,27 @@ export function ChatMenuFlowBuilder({ flow, onUpdated }: ChatMenuFlowBuilderProp
         ))}
       </TextField>
 
+      <FlowCanvas nodes={nodes} entryId={entryNodeId} onChange={setNodes} onEdit={(id) => document.getElementById(`flow-editor-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })} />
+      <Button variant="outlined" onClick={() => setNodes([...nodes, { id: newId("condition"), type: "condition", message: "Condition", condition: { field: "tag", value: "" }, buttons: [{ id: newId("yes"), label: "Yes", nextNodeId: "" }, { id: newId("no"), label: "No", nextNodeId: "" }] }])}>Add if / else condition</Button>
       <Stack spacing={1.5}>
         {nodes.map((node, index) => {
           const problems = nodeIssues.get(node.id) ?? [];
+          if (node.type === "condition") return <Paper id={`flow-editor-${node.id}`} key={node.id} variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
+            <Typography sx={{ fontWeight: 700 }}>Step {index + 1} ? If / else</Typography>
+            <TextField select label="Contact condition" value={node.condition?.field ?? "tag"} onChange={(e) => updateNode(index, { condition: { field: e.target.value as NonNullable<ChatMenuFlowNode["condition"]>["field"], value: node.condition?.value ?? "" } })}>
+              <MenuItem value="tag">Has tag</MenuItem><MenuItem value="location">Location equals</MenuItem><MenuItem value="pipeline_stage_id">Pipeline stage equals</MenuItem><MenuItem value="message">Last incoming message contains</MenuItem>
+            </TextField>
+            <TextField label="Value" value={node.condition?.value ?? ""} onChange={(e) => updateNode(index, { condition: { field: node.condition?.field ?? "tag", value: e.target.value } })} />
+            {node.buttons.map((button, bi) => <TextField select key={button.id} label={bi === 0 ? "If yes, go to" : "If no, go to"} value={button.nextNodeId} onChange={(e) => updateNode(index, { buttons: node.buttons.map((b, j) => j === bi ? { ...b, nextNodeId: e.target.value } : b) })}>
+              {nodes.filter((n) => n.id !== node.id).map((n, i) => <MenuItem key={n.id} value={n.id}>{nodeLabel(n, i)}</MenuItem>)}
+            </TextField>)}
+            {problems.length > 0 && <Alert severity="warning">{problems.join(" ")}</Alert>}
+            <Button color="error" onClick={() => removeNode(index)}>Delete condition</Button>
+          </Stack></Paper>;
           const messageLen = node.message.length;
           return (
             <Paper
+              id={`flow-editor-${node.id}`}
               key={node.id}
               variant="outlined"
               sx={{

@@ -23,6 +23,12 @@ class DispatchCampaigns extends Command
 {
     public function handle(): void
     {
+        Campaign::where('status', 'active')->whereNotNull('dispatched_at')
+            ->whereDoesntHave('recipients', fn ($query) => $query->where('status', 'pending'))
+            ->each(function ($campaign) {
+                $campaign->update(['status' => 'completed']);
+                $this->notifyCampaignCompleted($campaign);
+            });
         $dueCampaigns = Campaign::query()
             ->whereIn('status', ['scheduled', 'active'])
             ->where('scheduled_at', '<=', now())
@@ -41,49 +47,47 @@ class DispatchCampaigns extends Command
         $isCallCampaign = $campaign->voice_agent_id || $campaign->whatsapp_call_flow_id;
 
         $contacts = $campaign->phonebook_folder_id
-            ? $campaign->phonebookFolder->contacts()
+            ? $campaign->phonebookFolder->contacts()->where('contacts.company_id', $campaign->company_id)
                 ->when(! $isCallCampaign && $campaign->channel !== 'both', fn ($q) => $q->where('channel', $campaign->channel))
-                ->get()
-            : Contact::query()
+
+            : Contact::query()->where('company_id', $campaign->company_id)
                 ->whereHas('tags', fn ($q) => $q->where('name', $campaign->audience_tag))
-                ->when(! $isCallCampaign && $campaign->channel !== 'both', fn ($q) => $q->where('channel', $campaign->channel))
-                ->get();
+                ->when(! $isCallCampaign && $campaign->channel !== 'both', fn ($q) => $q->where('channel', $campaign->channel));
 
-        $recipientIds = [];
+        $recipientCount = $contacts->count();
+        $contacts->chunkById(500, function ($batch) use ($campaign) {
+            $recipientIds = [];
 
-        foreach ($contacts as $contact) {
-            $recipient = CampaignRecipient::query()->firstOrCreate(
-                ['campaign_id' => $campaign->id, 'contact_id' => $contact->id],
-                [
-                    'idempotency_key' => "campaign:{$campaign->id}:contact:{$contact->id}:".Str::uuid(),
-                    'status' => 'pending',
-                ]
-            );
+            foreach ($batch as $contact) {
+                $recipient = CampaignRecipient::query()->firstOrCreate(
+                    ['campaign_id' => $campaign->id, 'contact_id' => $contact->id],
+                    [
+                        'idempotency_key' => "campaign:{$campaign->id}:contact:{$contact->id}:".Str::uuid(),
+                        'status' => 'pending',
+                    ]
+                );
 
-            if ($recipient->status === 'pending') {
-                $recipientIds[] = $recipient->id;
+                if ($recipient->status === 'pending') {
+                    $recipientIds[] = $recipient->id;
+                }
             }
-        }
 
-        $campaign->update([
-            'status' => 'active',
-            'recipient_count' => $contacts->count(),
-            'dispatched_at' => now(),
-        ]);
+            $campaign->update(['status' => 'active']);
 
-        foreach ($recipientIds as $recipientId) {
-            if ($campaign->voice_agent_id) {
-                InitiateOutboundVoiceCall::dispatch($recipientId, $campaign->voice_agent_id);
-            } elseif ($campaign->whatsapp_call_flow_id) {
-                InitiateOutboundWhatsappCall::dispatch($recipientId, $campaign->whatsapp_call_flow_id);
-            } else {
-                SendCampaignMessage::dispatch($recipientId);
+            foreach ($recipientIds as $recipientId) {
+                if ($campaign->voice_agent_id) {
+                    InitiateOutboundVoiceCall::dispatch($recipientId, $campaign->voice_agent_id);
+                } elseif ($campaign->whatsapp_call_flow_id) {
+                    InitiateOutboundWhatsappCall::dispatch($recipientId, $campaign->whatsapp_call_flow_id);
+                } else {
+                    SendCampaignMessage::dispatch($recipientId);
+                }
             }
-        }
 
-        $campaign->update(['status' => 'completed']);
+        }, 'contacts.id', 'id');
+        $campaign->update(['status' => 'active', 'recipient_count' => $recipientCount, 'dispatched_at' => now()]);
 
-        $this->notifyCampaignCompleted($campaign);
+        // Completion is reconciled after recipients leave pending, not when queued.
     }
 
     private function notifyCampaignCompleted(Campaign $campaign): void

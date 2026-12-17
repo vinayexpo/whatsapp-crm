@@ -106,7 +106,7 @@ it('dispatches to the folder contacts fresh at dispatch time for folder-targeted
     Artisan::call('campaigns:dispatch');
 
     expect(CampaignRecipient::query()->where('campaign_id', $campaign->id)->count())->toBe(2);
-    expect($campaign->fresh()->status)->toBe('completed');
+    expect($campaign->fresh()->status)->toBe('active');
     Queue::assertPushed(SendCampaignMessage::class, 2);
 });
 

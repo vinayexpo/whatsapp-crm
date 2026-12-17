@@ -18,6 +18,11 @@ class Company extends Model
         'status',
     ];
 
+    protected function casts(): array
+    {
+        return ['support_settings' => 'array'];
+    }
+
     public function users(): HasMany
     {
         return $this->hasMany(User::class);

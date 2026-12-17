@@ -56,7 +56,7 @@ function emptyAction(): AutomationAction {
 }
 
 export function AutomationBuilderDialog({ open, onClose, onCreate }: AutomationBuilderDialogProps) {
-  const { aiAssistantSettings } = useCrmStore();
+  const { aiAssistantSettings, assignableMembers } = useCrmStore();
   const isAiConfigured = Boolean(
     aiAssistantSettings.baseUrl.trim() && aiAssistantSettings.apiKey?.trim() && aiAssistantSettings.model.trim(),
   );
@@ -393,7 +393,7 @@ export function AutomationBuilderDialog({ open, onClose, onCreate }: AutomationB
                     </TextField>
                   )}
                   {action.type === "send-whatsapp-flow" && (
-                    <TextField
+                    <Stack spacing={1.5}><TextField
                       select
                       label="WhatsApp Flow to send"
                       value={action.value}
@@ -411,16 +411,12 @@ export function AutomationBuilderDialog({ open, onClose, onCreate }: AutomationB
                           {flow.name}
                         </MenuItem>
                       ))}
-                    </TextField>
+                    </TextField><TextField label="First screen ID for imported Meta Flows" value={action.screenId ?? "START"} onChange={(e) => updateAction(action.id, { screenId: e.target.value })} helperText="Use the first screen ID from the Flow JSON. Forms built here choose their first screen automatically." /></Stack>
                   )}
-                  {(action.type === "assign-agent" || action.type === "notify-team") && (
-                    <TextField
-                      label={action.type === "assign-agent" ? "Agent name" : "Team to notify"}
-                      value={action.value}
-                      onChange={(e) => updateAction(action.id, { value: e.target.value })}
-                      fullWidth
-                    />
-                  )}
+                  {action.type === "assign-agent" && <TextField select label="Assign to teammate" value={action.value} onChange={(e) => updateAction(action.id, { value: e.target.value })} fullWidth>
+                    {assignableMembers.map((member) => <MenuItem key={member.id} value={member.id}>{member.name}</MenuItem>)}
+                  </TextField>}
+                  {action.type === "notify-team" && <TextField label="Team notification message" value={action.value} onChange={(e) => updateAction(action.id, { value: e.target.value })} fullWidth helperText="Notifies active teammates with conversation reply permission." />}
                   {action.type === "send-instagram-dm" && (
                     <TextField
                       label="DM message"

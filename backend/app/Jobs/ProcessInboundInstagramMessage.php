@@ -17,6 +17,7 @@ use App\Models\Message;
 use App\Models\User;
 use App\Models\WebhookEvent;
 use App\Scopes\CompanyScope;
+use App\Services\Messaging\TeamOperations;
 use App\Services\Notifications\NotificationDispatchService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -273,6 +274,7 @@ class ProcessInboundInstagramMessage implements ShouldQueue
             return [$conversation, $message, $isNewContact];
         });
 
+        app(TeamOperations::class)->inbound($conversation, $message);
         CampaignRecipient::markMostRecentAsRepliedForContact($conversation->contact_id);
 
         if ($isNewContact) {

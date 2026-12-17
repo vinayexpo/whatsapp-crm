@@ -12,7 +12,7 @@ class Message extends Model
     use HasFactory, HasUuid;
 
     protected $fillable = [
-        'conversation_id', 'direction', 'text', 'status', 'external_message_id',
+        'interactive_flow', 'conversation_id', 'direction', 'text', 'status', 'external_message_id',
         'attachment_url', 'attachment_type', 'attachment_name', 'sent_at', 'buttons', 'interactive_reply_id', 'origin',
         'location_lat', 'location_lng', 'interactive_style', 'list_button_label',
     ];
@@ -22,6 +22,7 @@ class Message extends Model
         return [
             'sent_at' => 'datetime',
             'buttons' => 'array',
+            'interactive_flow' => 'array',
             'location_lat' => 'decimal:7',
             'location_lng' => 'decimal:7',
         ];

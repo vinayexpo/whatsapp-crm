@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
+    Http::preventStrayRequests();
     config(['services.meta.whatsapp_driver' => 'fake']);
 });
 
@@ -144,13 +145,13 @@ it('hits the two-step resumable upload endpoints in order with the right payload
     config(['services.meta.app_id' => 'app-123']);
 
     Http::fake([
-        'graph.facebook.com/v20.0/app-123/uploads' => Http::response(['id' => 'upload:session-1'], 200),
-        'graph.facebook.com/v20.0/upload:session-1' => Http::response(['h' => 'real-handle-1'], 200),
+        'graph.facebook.com/v25.0/app-123/uploads' => Http::response(['id' => 'upload:session-1'], 200),
+        'graph.facebook.com/v25.0/upload:session-1' => Http::response(['h' => 'real-handle-1'], 200),
     ]);
 
     $file = UploadedFile::fake()->image('header.jpg')->size(100);
 
-    $service = new GraphApiTemplateService();
+    $service = new GraphApiTemplateService;
     $handle = $service->uploadHeaderMedia($connection, $file);
 
     expect($handle)->toBe('real-handle-1');
@@ -172,9 +173,9 @@ it('resolves the Meta app id from the connection token when META_APP_ID is not c
     config(['services.meta.app_id' => null]);
 
     Http::fake([
-        'graph.facebook.com/v20.0/app*' => Http::response(['id' => 'resolved-app-9'], 200),
-        'graph.facebook.com/v20.0/resolved-app-9/uploads' => Http::response(['id' => 'upload:session-9'], 200),
-        'graph.facebook.com/v20.0/upload:session-9' => Http::response(['h' => 'resolved-handle'], 200),
+        'graph.facebook.com/v25.0/app*' => Http::response(['id' => 'resolved-app-9'], 200),
+        'graph.facebook.com/v25.0/resolved-app-9/uploads' => Http::response(['id' => 'upload:session-9'], 200),
+        'graph.facebook.com/v25.0/upload:session-9' => Http::response(['h' => 'resolved-handle'], 200),
     ]);
 
     $file = UploadedFile::fake()->image('header.jpg')->size(100);

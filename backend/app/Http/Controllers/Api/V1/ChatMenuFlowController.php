@@ -127,15 +127,19 @@ class ChatMenuFlowController extends Controller
     {
         $required = $isUpdate ? 'sometimes' : 'required';
 
-        return $request->validate([
+        $data = $request->validate([
             'name' => [$required, 'string', 'max:255'],
             'channel' => ['sometimes', 'in:whatsapp,web,both'],
             'status' => ['sometimes', 'in:active,paused'],
             'triggerKeyword' => ['sometimes', 'nullable', 'string', 'max:255'],
             'entryNodeId' => [$required, 'string'],
-            'nodes' => [$required, 'array', 'min:1'],
+            'nodes' => [$required, 'array', 'min:1', 'max:100'],
             'nodes.*.id' => ['required_with:nodes', 'string'],
-            'nodes.*.type' => ['required_with:nodes', 'in:menu,content'],
+            'nodes.*.position.x' => ['sometimes', 'numeric', 'min:0', 'max:20000'],
+            'nodes.*.position.y' => ['sometimes', 'numeric', 'min:0', 'max:20000'],
+            'nodes.*.condition.field' => ['required_if:nodes.*.type,condition', 'in:tag,location,pipeline_stage_id,message'],
+            'nodes.*.condition.value' => ['required_if:nodes.*.type,condition', 'string', 'max:255'],
+            'nodes.*.type' => ['required_with:nodes', 'in:menu,content,condition'],
             // WhatsApp interactive message bodies are capped at 1024 characters by Meta.
             'nodes.*.message' => ['required_with:nodes', 'string', 'max:1024'],
             'nodes.*.mediaUrl' => ['sometimes', 'nullable', 'string'],
@@ -151,5 +155,39 @@ class ChatMenuFlowController extends Controller
             'nodes.*.buttons.*.label' => ['required_with:nodes.*.buttons', 'string', 'max:20'],
             'nodes.*.buttons.*.nextNodeId' => ['required_with:nodes.*.buttons', 'string'],
         ]);
+
+        if (isset($data['nodes'])) {
+            $nodes = collect($data['nodes'])->keyBy('id');
+            if ($nodes->count() !== count($data['nodes']) || (isset($data['entryNodeId']) && ! $nodes->has($data['entryNodeId']))) {
+                throw ValidationException::withMessages(['nodes' => 'Use unique step IDs and an existing first step.']);
+            }
+            foreach ($nodes as $node) {
+                if ($node['type'] === 'condition' && count($node['buttons'] ?? []) !== 2) {
+                    throw ValidationException::withMessages(['nodes' => 'Each condition needs a yes and a no branch.']);
+                }
+                foreach ($node['buttons'] ?? [] as $button) {
+                    if (! $nodes->has($button['nextNodeId'])) {
+                        throw ValidationException::withMessages(['nodes' => 'Every reply and condition branch must point to an existing step.']);
+                    }
+                }
+            }
+            $visit = function (string $id, array $path) use (&$visit, $nodes): void {
+                $node = $nodes[$id];
+                if ($node['type'] !== 'condition') {
+                    return;
+                }
+                if (in_array($id, $path, true) || count($path) > 30) {
+                    throw ValidationException::withMessages(['nodes' => 'Condition branches must reach a message without looping.']);
+                }
+                foreach ($node['buttons'] as $button) {
+                    $visit($button['nextNodeId'], [...$path, $id]);
+                }
+            };
+            foreach ($nodes->keys() as $id) {
+                $visit($id, []);
+            }
+        }
+
+        return $data;
     }
 }

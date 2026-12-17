@@ -726,6 +726,8 @@ async function createWhatsAppEmbeddedSignupConnection(payload: {
   wabaId: string;
   phoneNumberId: string;
   waBusinessAppPhoneNumber?: string;
+    coexistence?: boolean;
+    registrationPin?: string;
 }): Promise<ApiConnection> {
   const { data } = await apiRequest<{ data: ApiConnection }>("/api/v1/api-connections/embedded-signup", {
     method: "POST",

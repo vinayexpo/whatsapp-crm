@@ -9,6 +9,7 @@ use App\Models\ChatMenuFlow;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Services\Messaging\MessagingDriverResolver;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class ChatMenuFlowEngine
@@ -57,7 +58,7 @@ class ChatMenuFlowEngine
     {
         $flow = ChatMenuFlow::withoutGlobalScopes()->find($conversation->current_chat_flow_id);
 
-        if (! $flow) {
+        if (! $flow || $flow->company_id !== $conversation->company_id || $flow->status !== 'active') {
             $conversation->update(['current_chat_flow_id' => null, 'current_chat_flow_node_id' => null]);
 
             return false;
@@ -149,8 +150,29 @@ class ChatMenuFlowEngine
     /**
      * @param  array<string, mixed>  $node
      */
-    private function enterNode(Conversation $conversation, ChatMenuFlow $flow, array $node): void
+    private function enterNode(Conversation $conversation, ChatMenuFlow $flow, array $node, array $visited = []): void
     {
+        if (in_array($node['id'], $visited, true) || count($visited) > 30) {
+            throw ValidationException::withMessages(['nodes' => 'Condition branches contain a cycle.']);
+        }
+        $visited[] = $node['id'];
+        if (($node['type'] ?? '') === 'condition') {
+            $condition = $node['condition'] ?? [];
+            $field = $condition['field'] ?? 'tag';
+            $value = $condition['value'] ?? '';
+            $matches = match ($field) {
+                'tag' => $conversation->contact->tags()->where('name', $value)->exists(),
+                'message' => $value !== '' && str_contains(mb_strtolower($conversation->messages()->where('direction', 'inbound')->latest('id')->value('text') ?? ''), mb_strtolower($value)),
+                'location', 'pipeline_stage_id' => strcasecmp((string) $conversation->contact->getAttribute($field), $value) === 0,
+                default => false,
+            };
+            $next = $this->findNode($flow, $node['buttons'][$matches ? 0 : 1]['nextNodeId'] ?? null);
+            if ($next) {
+                $this->enterNode($conversation, $flow, $next, $visited);
+            }
+
+            return;
+        }
         $isLeaf = empty($node['buttons']);
 
         $interactiveStyle = null;

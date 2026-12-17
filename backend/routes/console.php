@@ -12,15 +12,17 @@ use App\Models\CommerceSetting;
 use App\Models\CommerceStore;
 use App\Models\PaidAdAccount;
 use App\Models\PaidAdCampaign;
+use App\Services\Messaging\DripEngine;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('campaigns:dispatch')->everyMinute();
+Schedule::command('campaigns:dispatch')->everyMinute()->withoutOverlapping(60);
 Schedule::call(function () {
     CommerceStore::where('enabled', true)->where('catalog_sync_enabled', true)->whereNotNull('credentials')
         ->eachById(fn ($store) => SyncExternalStore::dispatch($store->id));
@@ -46,3 +48,7 @@ Schedule::call(function () {
 Schedule::call(function () {
     CommerceSetting::where('whatsapp_pay_enabled', true)->eachById(fn ($settings) => VerifyCommercePayments::dispatch($settings->company_id));
 })->name('commerce-payment-verification')->everyFiveMinutes()->withoutOverlapping();
+
+Schedule::call(fn () => app(DripEngine::class)->tick())->name('drip-sequences')->everyMinute()->withoutOverlapping();
+
+Schedule::call(fn () => DB::table('conversation_presence')->where('last_seen_at', '<', now()->subDay())->delete())->name('expire-inbox-presence')->hourly()->withoutOverlapping();

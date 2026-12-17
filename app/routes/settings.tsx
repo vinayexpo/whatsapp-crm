@@ -1,3 +1,4 @@
+import { TeamOperationsPanel } from "~/components/settings/team-operations-panel";
 import { useState, type SyntheticEvent } from "react";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -30,7 +31,7 @@ export function meta({}: Route.MetaArgs) {
   ];
 }
 
-type SettingsTab = "profile" | "connections" | "team" | "notifications" | "ai-assistant";
+type SettingsTab = "operations" | "profile" | "connections" | "team" | "notifications" | "ai-assistant";
 
 export default function Settings() {
   const {
@@ -81,12 +82,14 @@ export default function Settings() {
             <Tab value="profile" label="My Profile" />
             <Tab value="connections" label="API Connections" />
             <Tab value="team" label="Team Members" />
+            {isCurrentUserAdmin && <Tab value="operations" label="Team operations" />}
             <Tab value="notifications" label="Notifications" />
             <Tab value="ai-assistant" label="AI Assistant" />
           </Tabs>
 
           <Box sx={{ p: { xs: 2, md: 3 } }}>
             {tab === "profile" && <MyProfileForm />}
+            {tab === "operations" && isCurrentUserAdmin && <TeamOperationsPanel />}
 
             {tab === "connections" && (
               <Stack spacing={2}>

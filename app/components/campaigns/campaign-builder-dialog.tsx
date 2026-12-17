@@ -266,6 +266,7 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
     isCallMode ||
     ((messageMode === "template"
       ? Boolean(selectedTemplate) &&
+        (selectedTemplate?.components.find(c => c.type === "CAROUSEL")?.cards ?? []).every((_, i) => /^https:\/\//.test(templateVariableValues[`card_${i}_media`] ?? "")) &&
         (selectedTemplate?.variables ?? []).every((v) => templateVariableValues[v]?.trim()) &&
         (selectedTemplate?.components.find(c => c.type === "BUTTONS")?.buttons ?? []).every((b, i) => b.type !== "URL" || !b.url?.includes("{{1}}") || templateVariableValues[`button_${i}`]?.trim())
       : message.trim().length > 0) &&
@@ -541,6 +542,7 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
                         {selectedTemplate.body}
                       </Typography>
                     </Paper>
+                    {selectedTemplate.components.find(c => c.type === "CAROUSEL")?.cards?.map((_, index) => <TextField key={`card-${index}`} label={`Carousel card ${index + 1} image URL`} required fullWidth size="small" value={templateVariableValues[`card_${index}_media`] ?? ""} onChange={e => setTemplateVariableValues(prev => ({ ...prev, [`card_${index}_media`]: e.target.value }))} helperText="Public HTTPS URL. Review-image handles cannot be reused for delivery." />)}
                     {selectedTemplate.variables.length > 0 && (
                       <Stack spacing={1.5}>
                         <Typography variant="body2" sx={{ fontWeight: 600 }}>

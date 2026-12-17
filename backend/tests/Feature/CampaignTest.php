@@ -9,6 +9,7 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\Messaging\MessagingDriverResolver;
 use Database\Seeders\PipelineStagesSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Artisan;
@@ -164,7 +165,7 @@ it('resolves audience fresh at dispatch time and queues a job per pending recipi
     Artisan::call('campaigns:dispatch');
 
     expect(CampaignRecipient::query()->where('campaign_id', $campaign->id)->count())->toBe(1);
-    expect($campaign->fresh()->status)->toBe('completed');
+    expect($campaign->fresh()->status)->toBe('active');
     Queue::assertPushed(SendCampaignMessage::class, 1);
 });
 
@@ -210,7 +211,7 @@ it('marks a campaign recipient failed when outside the 24-hour messaging window'
         'status' => 'pending',
     ]);
 
-    (new SendCampaignMessage($recipient->id))->handle(app(\App\Services\Messaging\MessagingDriverResolver::class));
+    (new SendCampaignMessage($recipient->id))->handle(app(MessagingDriverResolver::class));
 
     expect($recipient->fresh()->status)->toBe('failed');
     expect($recipient->fresh()->failure_reason)->not->toBeNull();
@@ -241,6 +242,7 @@ it('notifies campaign managers with campaign_failed when every recipient fails t
     Artisan::call('campaigns:dispatch');
 
     expect(CampaignRecipient::query()->where('campaign_id', $campaign->id)->first()->status)->toBe('failed');
+    Artisan::call('campaigns:dispatch');
     $this->assertDatabaseHas('notifications', [
         'user_id' => $manager->id,
         'type' => 'campaign_failed',
@@ -265,7 +267,7 @@ it('sends a campaign message when inside the 24-hour messaging window', function
         'status' => 'pending',
     ]);
 
-    (new SendCampaignMessage($recipient->id))->handle(app(\App\Services\Messaging\MessagingDriverResolver::class));
+    (new SendCampaignMessage($recipient->id))->handle(app(MessagingDriverResolver::class));
 
     expect($recipient->fresh()->status)->toBe('sent');
     expect($recipient->fresh()->message_id)->not->toBeNull();
@@ -300,7 +302,7 @@ it('uses the real Graph API driver when the connection has a saved access token'
         'status' => 'pending',
     ]);
 
-    (new SendCampaignMessage($recipient->id))->handle(app(\App\Services\Messaging\MessagingDriverResolver::class));
+    (new SendCampaignMessage($recipient->id))->handle(app(MessagingDriverResolver::class));
 
     expect($recipient->fresh()->status)->toBe('sent');
 

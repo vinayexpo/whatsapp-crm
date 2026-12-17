@@ -1,3 +1,4 @@
+import { TeamCollaboration } from "./team-collaboration";
 import { useEffect, useRef, useState } from "react";
 import Box from "@mui/material/Box";
 import Stack from "@mui/material/Stack";
@@ -21,6 +22,7 @@ import Tabs from "@mui/material/Tabs";
 import Tab from "@mui/material/Tab";
 import DoneAllRoundedIcon from "@mui/icons-material/DoneAllRounded";
 import DoneRoundedIcon from "@mui/icons-material/DoneRounded";
+import ScheduleRoundedIcon from "@mui/icons-material/ScheduleRounded";
 import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
 import SendRoundedIcon from "@mui/icons-material/SendRounded";
 import AttachFileRoundedIcon from "@mui/icons-material/AttachFileRounded";
@@ -290,6 +292,7 @@ export function ChatWindow({
         />
       )}
 
+      <TeamCollaboration key={conversation.id} conversationId={conversation.id} draft={draft} teamMembers={teamMembers} />
       <Box ref={scrollRef} className={styles.messages} onScroll={handleScroll}>
         {loadingOlder && (
           <Stack sx={{ alignItems: "center", py: 1 }}>
@@ -402,7 +405,9 @@ export function ChatWindow({
                   {formatTime(message.timestamp)}
                 </Typography>
                 {message.direction === "outbound" &&
-                  (message.status === "failed" ? (
+                  (message.status === "pending" ? (
+                    <Tooltip title="Sending"><ScheduleRoundedIcon sx={{ fontSize: 14, opacity: 0.7 }} /></Tooltip>
+                  ) : message.status === "failed" ? (
                     <Tooltip title="Not delivered">
                       <ErrorOutlineRoundedIcon sx={{ fontSize: 14, color: "error.main" }} />
                     </Tooltip>

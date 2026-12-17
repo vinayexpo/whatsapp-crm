@@ -40,6 +40,8 @@ class Contact extends Model
             'notes' => 'array',
             'purchases' => 'array',
             'recovery_opted_out_at' => 'datetime',
+            'marketing_opted_out_at' => 'datetime',
+            'marketing_consented_at' => 'datetime',
         ];
     }
 

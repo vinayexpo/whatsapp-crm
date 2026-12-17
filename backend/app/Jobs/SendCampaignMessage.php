@@ -5,23 +5,49 @@ namespace App\Jobs;
 use App\Events\ConversationCreated;
 use App\Events\ConversationUpdated;
 use App\Jobs\Concerns\NotifiesOnFailure;
+use App\Jobs\Middleware\PaceCampaign;
 use App\Models\ApiConnection;
 use App\Models\Campaign;
 use App\Models\CampaignRecipient;
 use App\Models\Conversation;
+use App\Models\DripSequence;
 use App\Models\Message;
 use App\Models\WhatsappTemplate;
 use App\Services\Commerce\MarketingAttribution;
+use App\Services\Messaging\DripEngine;
+use App\Services\Messaging\MarketingConsent;
 use App\Services\Messaging\MessagingDriverResolver;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
-class SendCampaignMessage implements ShouldQueue
+class SendCampaignMessage implements ShouldBeUnique, ShouldQueue
 {
     use NotifiesOnFailure, Queueable;
+
+    public int $uniqueFor = 86400;
+
+    public function uniqueId(): string
+    {
+        return (string) $this->campaignRecipientId;
+    }
+
+    public int $tries = 1500;
+
+    public int $maxExceptions = 4;
+
+    public int $timeout = 60;
+
+    public array $backoff = [60, 300, 900];
+
+    public function middleware(): array
+    {
+        return [(new WithoutOverlapping('campaign-recipient:'.$this->campaignRecipientId))->releaseAfter(30)->expireAfter(120), new PaceCampaign];
+    }
 
     public function __construct(public int $campaignRecipientId) {}
 
@@ -43,6 +69,34 @@ class SendCampaignMessage implements ShouldQueue
             $recipient->update(['status' => 'failed', 'failure_reason' => 'The recipient does not belong to this company.']);
 
             return;
+        }
+
+        if (in_array($campaign->status, ['cancelled', 'paused', 'failed'], true)) {
+            $recipient->update(['status' => 'failed', 'failure_reason' => 'Campaign stopped before submission.']);
+
+            return;
+        }
+        if (app(MarketingConsent::class)->suppressed($contact) && (! $campaign->whatsappTemplate || strtolower($campaign->whatsappTemplate->category) === 'marketing')) {
+            $recipient->update(['status' => 'failed', 'failure_reason' => 'Suppressed: recipient opted out of marketing.']);
+
+            return;
+        }
+
+        $enrollment = DB::table('drip_enrollments')->where('campaign_recipient_id', $recipient->id)->first();
+        if ($enrollment) {
+            if ($enrollment->status !== 'active') {
+                $recipient->update(['status' => 'failed', 'failure_reason' => 'Sequence stopped before submission.']);
+
+                return;
+            }
+            DB::transaction(fn () => app(DripEngine::class)->advance($enrollment->id));
+            $enrollment = DB::table('drip_enrollments')->where('id', $enrollment->id)->first();
+            if ($enrollment->status !== 'active') {
+                return;
+            }
+            if (DripSequence::find($enrollment->drip_sequence_id)?->status !== 'active') {
+                return;
+            }
         }
 
         $conversation = Conversation::query()->firstOrCreate(
@@ -114,6 +168,14 @@ class SendCampaignMessage implements ShouldQueue
         }
 
         $variables = app(MarketingAttribution::class)->trackVariables($campaign, $campaign->template_variables ?? []);
+        $carousel = collect($template?->components ?? [])->firstWhere('type', 'CAROUSEL');
+        foreach ($carousel['cards'] ?? [] as $index => $card) {
+            if (! filter_var($variables['card_'.$index.'_media'] ?? '', FILTER_VALIDATE_URL) || ! str_starts_with($variables['card_'.$index.'_media'] ?? '', 'https://')) {
+                $recipient->update(['status' => 'failed', 'failure_reason' => 'Carousel card '.($index + 1).' needs a public HTTPS media URL.']);
+
+                return;
+            }
+        }
         $text = $template ? $this->renderTemplate($template->body, $variables) : $campaign->message;
 
         $message = DB::transaction(function () use ($recipient, $conversation, $text, $campaign) {
@@ -121,7 +183,7 @@ class SendCampaignMessage implements ShouldQueue
                 'conversation_id' => $conversation->id,
                 'direction' => 'outbound',
                 'text' => $text,
-                'status' => 'sent',
+                'status' => 'pending',
                 'sent_at' => now(),
                 'attachment_url' => $campaign->attachment_url,
                 'attachment_type' => $campaign->attachment_type,
@@ -144,17 +206,26 @@ class SendCampaignMessage implements ShouldQueue
             $externalId = $resolver->forConnection($connection)->send($message, $connection, $templatePayload);
         } catch (Throwable $e) {
             $message->update(['status' => 'failed']);
+            $retryable = $e instanceof RequestException && (
+                $e->response->status() === 429 || $e->response->status() >= 500 ||
+                in_array((int) $e->response->json('error.code'), [4, 17, 130429, 131000, 131056], true)
+            );
             $recipient->update([
-                'status' => 'failed',
+                'status' => $retryable ? 'pending' : 'failed',
                 'failure_reason' => $this->describeSendFailure($e, $template),
             ]);
+            // Timeouts are ambiguous: never blindly duplicate a message Meta
+            // might already have accepted. Only explicit provider rejections retry.
+            if ($retryable) {
+                throw $e;
+            }
 
-            throw $e;
+            return;
         }
 
-        $message->update(['external_message_id' => $externalId]);
+        $message->update(['external_message_id' => $externalId, 'status' => 'sent']);
         CampaignRecipient::whereKey($recipient->id)->where('status', 'pending')
-            ->update(['status' => 'sent', 'sent_at' => $message->sent_at]);
+            ->update(['status' => 'sent', 'sent_at' => $message->sent_at, 'failure_reason' => null]);
 
         ConversationUpdated::dispatch($conversation);
     }
@@ -216,6 +287,15 @@ class SendCampaignMessage implements ShouldQueue
             ];
         }
 
+        $carousel = collect($template->components ?? [])->firstWhere('type', 'CAROUSEL');
+        if ($carousel) {
+            $cards = [];
+            foreach ($carousel['cards'] as $index => $card) {
+                $format = strtolower(collect($card['components'])->firstWhere('type', 'HEADER')['format'] ?? 'IMAGE');
+                $cards[] = ['card_index' => $index, 'components' => [['type' => 'header', 'parameters' => [['type' => $format, $format => ['link' => $variables['card_'.$index.'_media'] ?? '']]]]]];
+            }
+            $components[] = ['type' => 'carousel', 'cards' => $cards];
+        }
         $buttons = collect($template->components ?? [])->firstWhere('type', 'BUTTONS');
         foreach ($buttons['buttons'] ?? [] as $index => $button) {
             if (strtoupper($button['type'] ?? '') === 'URL' && str_contains($button['url'] ?? '', '{{1}}')) {
@@ -297,6 +377,7 @@ class SendCampaignMessage implements ShouldQueue
 
     public function failed(Throwable $e): void
     {
+        CampaignRecipient::whereKey($this->campaignRecipientId)->where('status', 'pending')->update(['status' => 'failed', 'failure_reason' => 'Delivery retries exhausted: '.$e->getMessage()]);
         $companyId = CampaignRecipient::query()->find($this->campaignRecipientId)?->campaign?->company_id;
 
         $this->recordFailure($e, $companyId);

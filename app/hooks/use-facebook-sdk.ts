@@ -24,7 +24,7 @@ declare global {
 }
 
 const FACEBOOK_SDK_SRC = "https://connect.facebook.net/en_US/sdk.js";
-const FACEBOOK_SDK_VERSION = "v20.0";
+const FACEBOOK_SDK_VERSION = "v25.0";
 
 let sdkLoadPromise: Promise<void> | null = null;
 

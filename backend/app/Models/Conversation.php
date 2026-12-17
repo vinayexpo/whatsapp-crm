@@ -24,6 +24,10 @@ class Conversation extends Model
         return [
             'unread_count' => 'integer',
             'last_message_at' => 'datetime',
+            'waiting_since' => 'datetime',
+            'first_inbound_at' => 'datetime',
+            'first_agent_reply_at' => 'datetime',
+            'resolved_at' => 'datetime',
             'no_reply_notified_at' => 'datetime',
         ];
     }

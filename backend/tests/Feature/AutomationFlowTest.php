@@ -195,7 +195,7 @@ it('sends an automated reply when a keyword trigger matches an inbound message',
     $conversation = Conversation::factory()->create(['contact_id' => $contact->id, 'channel' => 'whatsapp']);
     $message = Message::factory()->create([
         'conversation_id' => $conversation->id,
-        'direction' => 'inbound',
+        'direction' => 'inbound', 'sent_at' => now(),
         'text' => 'What is the price for this?',
     ]);
 
@@ -220,7 +220,7 @@ it('does not trigger a keyword flow when the keyword is absent', function () {
     $conversation = Conversation::factory()->create(['contact_id' => $contact->id, 'channel' => 'whatsapp']);
     $message = Message::factory()->create([
         'conversation_id' => $conversation->id,
-        'direction' => 'inbound',
+        'direction' => 'inbound', 'sent_at' => now(),
         'text' => 'What is the price for this?',
     ]);
 
@@ -238,7 +238,7 @@ it('does not trigger a draft or paused flow', function () {
 
     $contact = Contact::factory()->create(['channel' => 'whatsapp']);
     $conversation = Conversation::factory()->create(['contact_id' => $contact->id, 'channel' => 'whatsapp']);
-    $message = Message::factory()->create(['conversation_id' => $conversation->id, 'direction' => 'inbound']);
+    $message = Message::factory()->create(['conversation_id' => $conversation->id, 'direction' => 'inbound', 'sent_at' => now()]);
 
     (new EvaluateAutomationFlows($conversation->id, $message->id, false))->handle();
 
@@ -254,7 +254,7 @@ it('triggers a new-contact flow only when the contact was newly created', functi
 
     $contact = Contact::factory()->create(['channel' => 'whatsapp']);
     $conversation = Conversation::factory()->create(['contact_id' => $contact->id, 'channel' => 'whatsapp']);
-    $message = Message::factory()->create(['conversation_id' => $conversation->id, 'direction' => 'inbound']);
+    $message = Message::factory()->create(['conversation_id' => $conversation->id, 'direction' => 'inbound', 'sent_at' => now()]);
 
     (new EvaluateAutomationFlows($conversation->id, $message->id, true))->handle();
 
@@ -271,7 +271,7 @@ it('moves a contact pipeline stage via automation action', function () {
 
     $contact = Contact::factory()->create(['channel' => 'whatsapp', 'pipeline_stage_id' => 'new-lead']);
     $conversation = Conversation::factory()->create(['contact_id' => $contact->id, 'channel' => 'whatsapp']);
-    $message = Message::factory()->create(['conversation_id' => $conversation->id, 'direction' => 'inbound']);
+    $message = Message::factory()->create(['conversation_id' => $conversation->id, 'direction' => 'inbound', 'sent_at' => now()]);
 
     (new EvaluateAutomationFlows($conversation->id, $message->id, false))->handle();
 
@@ -290,7 +290,7 @@ it('sends a whatsapp flow via automation action', function () {
 
     $contact = Contact::factory()->create(['channel' => 'whatsapp']);
     $conversation = Conversation::factory()->create(['contact_id' => $contact->id, 'channel' => 'whatsapp']);
-    $message = Message::factory()->create(['conversation_id' => $conversation->id, 'direction' => 'inbound']);
+    $message = Message::factory()->create(['conversation_id' => $conversation->id, 'direction' => 'inbound', 'sent_at' => now()]);
 
     (new EvaluateAutomationFlows($conversation->id, $message->id, false))->handle();
 

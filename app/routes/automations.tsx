@@ -1,3 +1,4 @@
+import { DripSequencesPanel } from "~/components/automations/drip-sequences-panel";
 import { useEffect, useState } from "react";
 import Box from "@mui/material/Box";
 import Grid from "@mui/material/Grid";
@@ -32,6 +33,7 @@ export function meta({}: Route.MetaArgs) {
 
 export default function Automations() {
   const {
+    conversations,
     automationFlows,
     automationFlowsPagination,
     fetchAutomationFlowsPage,
@@ -85,6 +87,7 @@ export default function Automations() {
           </Button>
         </Stack>
 
+        <DripSequencesPanel conversations={conversations} />
         {hasUnconfiguredAiFlow && (
           <Alert severity="warning" sx={{ mb: 3 }}>
             One or more active automations use an AI-generated reply action, but the AI Assistant isn't configured

@@ -69,6 +69,9 @@ class GraphApiMessagingService implements OutboundMessageServiceInterface
                     ? $this->resolveTemplateHeaderMedia($template['components'], $senderId, $connection)
                     : $template['components'];
             }
+        } elseif ($message->interactive_flow && $conversation->channel === 'whatsapp') {
+            $payload['type'] = 'interactive';
+            $payload['interactive'] = ['type' => 'flow', 'body' => ['text' => $message->text], 'action' => ['name' => 'flow', 'parameters' => $message->interactive_flow]];
         } elseif (! empty($message->buttons) && $conversation->channel === 'whatsapp') {
             // Chat menu flow nodes attach up to 3 buttons (rendered as Meta's
             // interactive "button" type) or up to 10 items grouped into a
@@ -200,6 +203,11 @@ class GraphApiMessagingService implements OutboundMessageServiceInterface
     private function resolveTemplateHeaderMedia(array $components, string $phoneNumberId, ApiConnection $connection): array
     {
         foreach ($components as $componentIndex => $component) {
+            if (($component['type'] ?? null) === 'carousel') {
+                foreach ($component['cards'] ?? [] as $cardIndex => $card) {
+                    $components[$componentIndex]['cards'][$cardIndex]['components'] = $this->resolveTemplateHeaderMedia($card['components'], $phoneNumberId, $connection);
+                }
+            }
             if (($component['type'] ?? null) !== 'header') {
                 continue;
             }

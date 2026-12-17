@@ -41,7 +41,7 @@ export interface Contact {
 
 export type MessageDirection = "inbound" | "outbound";
 
-export type MessageStatus = "sent" | "delivered" | "read" | "failed";
+export type MessageStatus = "pending" | "sent" | "delivered" | "read" | "failed";
 
 export interface Message {
   id: string;
@@ -146,7 +146,8 @@ export interface ImportSummary {
 export type WhatsappTemplateStatus = "draft" | "pending" | "approved" | "rejected";
 
 export interface WhatsappTemplateComponent {
-  type: "HEADER" | "BODY" | "FOOTER" | "BUTTONS";
+  type: "HEADER" | "BODY" | "FOOTER" | "BUTTONS" | "CAROUSEL";
+  cards?: { components: WhatsappTemplateComponent[] }[];
   format?: "TEXT" | "IMAGE" | "VIDEO" | "DOCUMENT";
   text?: string;
   example?: { header_handle?: string[]; body_text?: string[][] };
@@ -273,6 +274,7 @@ export type AutomationActionType =
   | "send-instagram-dm";
 
 export interface AutomationAction {
+  screenId?: string;
   id: string;
   type: AutomationActionType;
   value: string;
@@ -359,7 +361,7 @@ export interface WhatsappCallFlow {
 
 export type ChatMenuFlowStatus = "active" | "paused";
 export type ChatMenuFlowChannel = "whatsapp" | "web" | "both";
-export type ChatMenuFlowNodeType = "menu" | "content";
+export type ChatMenuFlowNodeType = "menu" | "content" | "condition";
 export type ChatMenuFlowRenderAs = "button" | "list";
 
 export interface ChatMenuFlowButton {
@@ -369,6 +371,8 @@ export interface ChatMenuFlowButton {
 }
 
 export interface ChatMenuFlowNode {
+  position?: { x: number; y: number };
+  condition?: { field: "tag" | "location" | "pipeline_stage_id" | "message"; value: string };
   id: string;
   type: ChatMenuFlowNodeType;
   message: string;

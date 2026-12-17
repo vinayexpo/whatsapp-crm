@@ -22,27 +22,34 @@ class CommerceMessageSender
     /**
      * @param  array<int, array{id: string, label: string}>|null  $buttons
      */
-    public function send(Conversation $conversation, string $text, ?array $buttons = null): Message
+    public function send(Conversation $conversation, string $text, ?array $buttons = null, ?string $origin = null): Message
     {
         $outboundMessage = Message::query()->create([
             'conversation_id' => $conversation->id,
             'direction' => 'outbound',
             'text' => $text,
-            'status' => 'sent',
+            'status' => 'pending',
             'sent_at' => now(),
             'buttons' => $buttons ?: null,
+            'origin' => $origin,
         ]);
 
         $conversation->update(['last_message_at' => $outboundMessage->sent_at]);
 
-        if ($conversation->channel === 'whatsapp') {
+        if ($conversation->channel !== 'website') {
             $connection = $conversation->api_connection_id
                 ? ApiConnection::find($conversation->api_connection_id)
-                : ApiConnection::query()->where('channel', 'whatsapp')->first();
-            $externalId = $this->resolver->forConnection($connection)->send($outboundMessage, $connection ?? new ApiConnection);
-            $outboundMessage->update(['external_message_id' => $externalId]);
+                : ApiConnection::query()->where('company_id', $conversation->company_id)->where('channel', $conversation->channel)->first();
+            try {
+                $externalId = $this->resolver->forConnection($connection)->send($outboundMessage, $connection ?? new ApiConnection);
+                $outboundMessage->update(['external_message_id' => $externalId]);
+            } catch (\Throwable $e) {
+                $outboundMessage->update(['status' => 'failed']);
+                throw $e;
+            }
         }
 
+        $outboundMessage->update(['status' => 'sent']);
         MessageReceived::dispatch($outboundMessage->load('conversation'));
         ConversationUpdated::dispatch($conversation);
 

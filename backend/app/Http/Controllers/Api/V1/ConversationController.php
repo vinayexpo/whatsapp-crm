@@ -155,6 +155,7 @@ class ConversationController extends Controller
             'no_reply_notified_at' => null,
         ]);
 
+        $conversation->forceFill(['first_agent_reply_at' => $conversation->first_agent_reply_at ?? ($conversation->first_inbound_at ? now() : null), 'waiting_since' => null])->save();
         MessageReceived::dispatch($message->load('conversation'));
         ConversationUpdated::dispatch($conversation);
 
@@ -227,7 +228,7 @@ class ConversationController extends Controller
             'status' => ['required', 'in:open,pending,resolved,archived'],
         ]);
 
-        $conversation->update(['status' => $data['status']]);
+        $conversation->forceFill(['status' => $data['status'], 'resolved_at' => $data['status'] === 'resolved' ? now() : null, 'waiting_since' => $data['status'] === 'resolved' ? null : $conversation->waiting_since])->save();
         ConversationUpdated::dispatch($conversation);
 
         return response()->json(['data' => new ConversationResource($conversation->load(['contact', 'assignedTo']))]);

@@ -15,6 +15,8 @@ use App\Models\Message;
 use App\Models\Tag;
 use App\Models\User;
 use App\Models\WhatsappFlow;
+use App\Services\Commerce\CommerceMessageSender;
+use App\Services\Messaging\AutomationConditions;
 use App\Services\Messaging\MessagingDriverResolver;
 use App\Services\Notifications\NotificationDispatchService;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -38,7 +40,10 @@ class EvaluateAutomationFlows implements ShouldQueue
 
     public function handle(): void
     {
-        $flows = AutomationFlow::query()->where('status', 'active')->get();
+        $companyId = $this->commentId
+            ? InstagramComment::find($this->commentId)?->company_id
+            : ($this->storyMentionId ? InstagramStoryMention::find($this->storyMentionId)?->company_id : Conversation::find($this->conversationId)?->company_id);
+        $flows = AutomationFlow::query()->where('company_id', $companyId)->where('status', 'active')->get();
 
         if ($this->commentId) {
             $comment = InstagramComment::query()->find($this->commentId);
@@ -107,6 +112,9 @@ class EvaluateAutomationFlows implements ShouldQueue
 
     private function matchesTrigger(AutomationFlow $flow, Conversation $conversation, Message $message): bool
     {
+        if ($flow->company_id !== $conversation->company_id || ! app(AutomationConditions::class)->matches($flow->conditions ?? [], $conversation)) {
+            return false;
+        }
         $trigger = $flow->trigger ?? [];
         $type = $trigger['type'] ?? null;
         $channel = $trigger['channel'] ?? 'both';
@@ -143,6 +151,9 @@ class EvaluateAutomationFlows implements ShouldQueue
 
     private function matchesNoReplyTrigger(AutomationFlow $flow, Conversation $conversation): bool
     {
+        if ($flow->company_id !== $conversation->company_id || ! app(AutomationConditions::class)->matches($flow->conditions ?? [], $conversation)) {
+            return false;
+        }
         $trigger = $flow->trigger ?? [];
         $type = $trigger['type'] ?? null;
         $channel = $trigger['channel'] ?? 'both';
@@ -175,9 +186,12 @@ class EvaluateAutomationFlows implements ShouldQueue
 
             match ($type) {
                 'send-message' => $this->sendMessage($conversation, (string) $value),
+                'assign-agent' => $this->assignAgent($conversation, (string) $value),
+                'ai-reply' => $this->messageId ? GenerateAutomationReply::dispatch($conversation->id, $this->messageId, $flow->id, (string) $value) : null,
+                'notify-team' => $this->notifyTeam($conversation, (string) $value),
                 'add-tag' => $this->addTag($contact, (string) $value),
                 'move-pipeline-stage' => $contact?->update(['pipeline_stage_id' => $value]),
-                'send-whatsapp-flow' => $this->sendWhatsappFlow($conversation, (string) $value),
+                'send-whatsapp-flow' => $this->sendWhatsappFlow($conversation, (string) $value, (string) ($action['screenId'] ?? 'START')),
                 default => null,
             };
         }
@@ -318,46 +332,61 @@ class EvaluateAutomationFlows implements ShouldQueue
             return;
         }
 
-        $message = Message::query()->create([
-            'conversation_id' => $conversation->id,
-            'direction' => 'outbound',
-            'text' => $text,
-            'status' => 'sent',
-            'external_message_id' => (string) Str::uuid(),
-            'sent_at' => now(),
-        ]);
-
-        $conversation->update(['last_message_at' => $message->sent_at]);
-
-        MessageReceived::dispatch($message->load('conversation'));
-        ConversationUpdated::dispatch($conversation);
+        if ($conversation->channel === 'whatsapp') {
+            $lastInbound = $conversation->messages()->where('direction', 'inbound')->max('sent_at');
+            if (! $lastInbound || now()->diffInHours($lastInbound, absolute: true) >= 24) {
+                return; // Scheduled follow-ups must use approved-template drips.
+            }
+        }
+        app(CommerceMessageSender::class)->send($conversation, $text);
     }
 
-    private function sendWhatsappFlow(Conversation $conversation, string $flowUuid): void
+    private function assignAgent(Conversation $conversation, string $uuid): void
+    {
+        $agent = User::where('company_id', $conversation->company_id)->where('uuid', $uuid)->where('status', 'active')->permission('conversations.reply')->first();
+        if ($agent) {
+            $conversation->update(['assigned_to' => $agent->id]);
+            ConversationUpdated::dispatch($conversation);
+        }
+    }
+
+    private function sendWhatsappFlow(Conversation $conversation, string $flowUuid, string $screenId = 'START'): void
     {
         if ($flowUuid === '') {
             return;
         }
 
-        $flow = WhatsappFlow::query()->where('uuid', $flowUuid)->first();
-
-        if (! $flow) {
+        if ($conversation->channel !== 'whatsapp') {
             return;
         }
-
-        $message = Message::query()->create([
-            'conversation_id' => $conversation->id,
-            'direction' => 'outbound',
-            'text' => "Sent WhatsApp Flow: {$flow->name}",
-            'status' => 'sent',
-            'external_message_id' => (string) Str::uuid(),
-            'sent_at' => now(),
-        ]);
-
+        $flow = WhatsappFlow::where('company_id', $conversation->company_id)->where('uuid', $flowUuid)->where('status', 'published')->first();
+        if (! $flow || ($conversation->api_connection_id && $flow->api_connection_id !== $conversation->api_connection_id)) {
+            return;
+        }
+        $lastInbound = $conversation->messages()->where('direction', 'inbound')->max('sent_at');
+        if (! $lastInbound || now()->diffInHours($lastInbound, absolute: true) >= 24) {
+            return;
+        }
+        $connection = $flow->apiConnection;
+        $message = Message::create(['conversation_id' => $conversation->id, 'direction' => 'outbound', 'status' => 'pending', 'text' => $flow->name, 'sent_at' => now(),
+            'interactive_flow' => ['flow_message_version' => '3', 'flow_token' => (string) Str::uuid(), 'flow_id' => $flow->meta_flow_id, 'flow_cta' => 'Open form',
+                'flow_action' => 'navigate', 'flow_action_payload' => ['screen' => $flow->definition ? 'SCREEN_0' : $screenId]]]);
+        try {
+            $external = app(MessagingDriverResolver::class)->forConnection($connection)->send($message, $connection);
+            $message->update(['status' => 'sent', 'external_message_id' => $external]);
+        } catch (Throwable $e) {
+            $message->update(['status' => 'failed']);
+            throw $e;
+        }
         $conversation->update(['last_message_at' => $message->sent_at]);
-
         MessageReceived::dispatch($message->load('conversation'));
         ConversationUpdated::dispatch($conversation);
+    }
+
+    private function notifyTeam(Conversation $conversation, string $text): void
+    {
+        User::where('company_id', $conversation->company_id)->where('status', 'active')->permission('conversations.reply')
+            ->each(fn ($user) => app(NotificationDispatchService::class)->notify($user, 'automation_triggered', 'Conversation needs attention', $text ?: 'An automation requested a team follow-up.', ['conversationId' => $conversation->uuid, 'contactId' => $conversation->contact->uuid]));
     }
 
     private function notifyFlowTriggered(AutomationFlow $flow): void

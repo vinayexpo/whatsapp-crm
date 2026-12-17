@@ -14,6 +14,7 @@ class WhatsappFlowResource extends JsonResource
     {
         return [
             'id' => $this->uuid,
+            'definition' => $this->definition,
             'apiConnectionId' => $this->apiConnection?->uuid,
             'name' => $this->name,
             'status' => $this->status,
