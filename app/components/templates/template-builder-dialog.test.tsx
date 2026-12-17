@@ -33,6 +33,15 @@ function openBuilder() {
 }
 
 describe("AI template drafting", () => {
+  it("preserves the uploaded media header when editing a saved draft", async () => {
+    const template: WhatsappTemplate = { apiConnectionId: "connection-1", metaTemplateId: null, createdByUserId: null, rejectionReason: null, submittedAt: null, syncedAt: null, id: "media-draft", name: "media_draft", language: "en_US", category: "marketing", status: "draft", body: "Welcome to our store.", variables: [], components: [{ type: "HEADER", format: "IMAGE", example: { header_handle: ["test-review-handle"] } }, { type: "BODY", text: "Welcome to our store." }] };
+    const update = vi.spyOn(apiClient, "updateTemplate").mockResolvedValue(template);
+    render(<TemplateBuilderDialog open connectionId="connection-1" template={template} onClose={vi.fn()} onSaved={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Body"), { target: { value: "Welcome back to our store." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith("media-draft", expect.objectContaining({ components: expect.arrayContaining([expect.objectContaining({ type: "HEADER", format: "IMAGE", example: { header_handle: ["test-review-handle"] } })]) })));
+  });
+
   it("lets a merchant author a tracked checkout button with a full review example", async () => {
     const create = vi.spyOn(apiClient, "createTemplate").mockResolvedValue({ id: "draft-cta", status: "draft" } as WhatsappTemplate);
     openBuilder();

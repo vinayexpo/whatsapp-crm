@@ -18,7 +18,7 @@ class MarketingConsent
             return false;
         }
 
-        return Contact::where('company_id', $contact->company_id)->where('channel', $contact->channel)
+        return Contact::withTrashed()->where('company_id', $contact->company_id)->where('channel', $contact->channel)
             ->whereNotNull('marketing_opted_out_at')->where(fn ($q) => $q->whereIn('phone', [$digits, '+'.$digits])->orWhereIn('handle', [$digits, '+'.$digits]))->exists();
     }
 
@@ -32,7 +32,7 @@ class MarketingConsent
         $contact = $conversation->contact;
         // A phone can have duplicate imported contact records. Suppression must
         // cover each record in this company, never another company's contacts.
-        Contact::where('company_id', $conversation->company_id)
+        Contact::withTrashed()->where('company_id', $conversation->company_id)
             ->where(function ($query) use ($contact) {
                 $query->whereKey($contact->id);
                 if ($contact->phone) {

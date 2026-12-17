@@ -160,6 +160,9 @@ export function TemplateBuilderDialog({
         format: headerFormat,
         example: { header_handle: [headerHandle] },
       });
+    } else if (headerFormat !== "NONE" && headerFormat !== "TEXT" && hasExistingMediaHeader) {
+      const existingHeader = template?.components.find((component) => component.type === "HEADER" && component.format === headerFormat);
+      if (existingHeader) components.push(existingHeader);
     }
     components.push({
       type: "BODY" as const,

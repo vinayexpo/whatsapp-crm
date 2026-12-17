@@ -59,6 +59,16 @@ it('round robins eligible company agents and preserves an existing assignment', 
     expect($this->conversation->fresh()->assigned_to)->toBe($agents[0]->id);
 });
 
+it('preserves a marketing opt-out when a deleted contact is imported again', function () {
+    app(MarketingConsent::class)->receive($this->conversation, 'STOP');
+    $this->contact->delete();
+    $replacement = Contact::factory()->create(['company_id' => $this->company->id, 'channel' => 'whatsapp', 'phone' => $this->contact->phone, 'handle' => $this->contact->handle]);
+    expect(app(MarketingConsent::class)->suppressed($replacement))->toBeTrue();
+    $this->contact->restore();
+    app(MarketingConsent::class)->receive($this->conversation->fresh(), 'START');
+    expect(app(MarketingConsent::class)->suppressed($replacement->fresh()))->toBeFalse();
+});
+
 it('uses company business hours and holidays', function () {
     $this->travelTo(now()->parse('2026-12-17 06:00:00', 'UTC'));
     $settings = app(TeamOperations::class)->settings($this->company->id);
