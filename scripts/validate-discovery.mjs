@@ -24,4 +24,7 @@ for(const path of ['/login','/setup','/api/v1/contacts','/operations','/inbox'])
 for(const name of ['llms.txt','llms-full.txt']){const content=fs.readFileSync('public/'+name,'utf8');assert(content.includes('/industries/photography-studios'));assert(!content.includes('there is no public'));}
 assert(fs.readFileSync('public/llms-full.txt','utf8').includes('Appointments'));
 assert.match(fs.readFileSync('build/client/__spa-fallback.html','utf8'), /name="robots" content="noindex/);
+const fallback=fs.readFileSync('build/client/__spa-fallback.html','utf8');
+assert(fallback.includes('streamController.enqueue('), 'SPA hydration data was not serialized');
+assert(fallback.includes('streamController.close()'), 'SPA hydration stream was not closed');
 console.log(`Passed: ${urls.length} pre-rendered canonical pages, metadata, structured data, crawler access and LLM references.`);

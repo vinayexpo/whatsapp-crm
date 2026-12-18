@@ -7,3 +7,5 @@ Public pages are pre-rendered with readable HTML, canonical trailing-slash URLs,
 Run npm run build, npm run typecheck, npm run test:discovery and the public route tests after changes. The discovery test requires the built HTML. Check production status codes and canonical URLs after deployment.
 
 Submit https://creativeconnects.web.id/sitemap.xml in the verified Google Search Console and Bing Webmaster Tools properties. Ownership verification and provider indexing decisions remain external. llms.txt is an optional public reference; it is not a universal crawler standard or a guarantee of AI citations, training inclusion or search rankings. Google Search does not require llms.txt for its AI features.
+
+The server renderer must finish React Router hydration-data streams. Do not replace streaming rendering with renderToString: the private SPA shell can remain blank. Validation checks both serialized data and stream closure. Smoke-test a direct /login visit for visible email/password fields after renderer changes.
