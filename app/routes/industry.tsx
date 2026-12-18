@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
 import ArrowForwardRounded from "@mui/icons-material/ArrowForwardRounded";
-import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
+import { NotFound } from "~/components/error-boundary/not-found";
 import AutoAwesomeRounded from "@mui/icons-material/AutoAwesomeRounded";
 import WhatsApp from "@mui/icons-material/WhatsApp";
 import CheckRounded from "@mui/icons-material/CheckRounded";
@@ -16,7 +16,7 @@ import s from "./industries.module.css";
 
 export function meta({ params }: Route.MetaArgs) {
   const industry = findIndustry(params.sector);
-  if (!industry) return [{ title: "Industry not found — Creative Connects" }, { name: "robots", content: "noindex" }];
+  if (!industry) return [];
   return [
     { title: `AI & automation for ${industry.name.toLowerCase()} — Creative Connects` },
     { name: "description", content: industry.description },
@@ -228,7 +228,8 @@ export default function IndustryPage() {
   const { sector } = useParams();
   const { hash } = useLocation();
   const industry = findIndustry(sector);
-  if (industry && sector !== industry.slug) return <Navigate replace to={`/industries/${industry.slug}${hash}`} />;
+  if (!industry) return <NotFound key={sector} />;
+  if (sector !== industry.slug) return <Navigate replace to={`/industries/${industry.slug}${hash}`} />;
   return (
     <div className={`${p.page} ${s.page}`}>
       <a className={p.skipLink} href="#main">
@@ -236,17 +237,7 @@ export default function IndustryPage() {
       </a>
       <PublicHeader />
       <main id="main">
-        {industry ? (
-          <SectorPage key={industry.slug} industry={industry} />
-        ) : (
-          <section className={`${p.container} ${s.directoryHero}`}>
-            <h1>Find the right conversation for your business.</h1>
-            <p>Explore the industries we have examples for.</p>
-            <Link to="/industries" className={p.primaryButton}>
-              <ArrowBackRounded /> Browse industries
-            </Link>
-          </section>
-        )}
+        <SectorPage key={industry.slug} industry={industry} />
       </main>
       <PublicFooter />
     </div>

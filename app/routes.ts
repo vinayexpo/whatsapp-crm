@@ -38,4 +38,5 @@ export default [
   route("operations", "routes/operations.tsx"),
   route("settings", "routes/settings.tsx"),
   ...devRoutes,
+  route("*", "routes/not-found.tsx"),
 ] satisfies RouteConfig;
