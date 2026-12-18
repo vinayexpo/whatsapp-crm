@@ -1,3 +1,4 @@
+import { ProductivityTools } from "./productivity-tools";
 import { TeamCollaboration } from "./team-collaboration";
 import { useEffect, useRef, useState } from "react";
 import Box from "@mui/material/Box";
@@ -292,6 +293,7 @@ export function ChatWindow({
         />
       )}
 
+      <ProductivityTools key={`tools-${conversation.id}`} conversationId={conversation.id} contactId={contact.id} contactName={contact.name} draft={draft} onInsert={setDraft} />
       <TeamCollaboration key={conversation.id} conversationId={conversation.id} draft={draft} teamMembers={teamMembers} />
       <Box ref={scrollRef} className={styles.messages} onScroll={handleScroll}>
         {loadingOlder && (

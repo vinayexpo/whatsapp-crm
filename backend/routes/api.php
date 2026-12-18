@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\AddonDefinitionController;
 use App\Http\Controllers\Api\V1\AiAssistantSettingController;
 use App\Http\Controllers\Api\V1\AnalyticsController;
 use App\Http\Controllers\Api\V1\ApiConnectionController;
+use App\Http\Controllers\Api\V1\AppointmentCareController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\AutomationFlowController;
 use App\Http\Controllers\Api\V1\BookingController;
@@ -50,6 +51,7 @@ use App\Http\Controllers\Api\V1\PlatformCompanyController;
 use App\Http\Controllers\Api\V1\PlatformController;
 use App\Http\Controllers\Api\V1\PlatformUserController;
 use App\Http\Controllers\Api\V1\ProductController;
+use App\Http\Controllers\Api\V1\ProductivityController;
 use App\Http\Controllers\Api\V1\PushSubscriptionController;
 use App\Http\Controllers\Api\V1\TeamMemberController;
 use App\Http\Controllers\Api\V1\TeamOperationsController;
@@ -428,6 +430,33 @@ Route::prefix('v1')->group(function () {
             Route::post('/bookings/appointments/{appointment}/cancel', 'cancel');
         });
 
+        Route::prefix('productivity')->controller(ProductivityController::class)->group(function () {
+            Route::get('/replies', 'replies');
+            Route::post('/replies', 'saveReply');
+            Route::put('/replies/{savedReply}', 'saveReply');
+            Route::delete('/replies/{savedReply}', 'deleteReply');
+            Route::post('/replies/{savedReply}/render', 'renderReply');
+            Route::get('/tasks', 'tasks');
+            Route::post('/tasks', 'saveTask');
+            Route::put('/tasks/{followUpTask}', 'saveTask');
+            Route::delete('/tasks/{followUpTask}', 'deleteTask');
+            Route::get('/conversations/{conversation}', 'conversation');
+            Route::post('/conversations/{conversation}/summary', 'summary')->middleware('throttle:10,1');
+            Route::get('/feedback', 'feedback');
+            Route::put('/feedback/settings', 'feedbackSettings');
+            Route::get('/segments', 'segments');
+            Route::post('/segments', 'saveSegment');
+            Route::put('/segments/{customerSegment}', 'saveSegment');
+            Route::delete('/segments/{customerSegment}', 'deleteSegment');
+            Route::get('/segments/{customerSegment}/preview', 'previewSegment');
+        });
+        Route::prefix('appointment-care')->controller(AppointmentCareController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::put('/services/{bookingService}', 'settings');
+            Route::post('/{appointment}/link', 'manage');
+            Route::put('/{appointment}/consent', 'consent');
+            Route::post('/{appointment}/change', 'change');
+        });
         Route::get('/activity-logs', [ActivityLogController::class, 'index']);
 
         Route::get('/companies', [CompanyController::class, 'index']);
@@ -456,3 +485,6 @@ Route::prefix('v1')->group(function () {
 });
 
 Route::match(['GET', 'POST', 'DELETE'], '/booking/{uuid}', [BookingController::class, 'external'])->middleware('throttle:60,1');
+
+Route::get('/appointment/{token}', [AppointmentCareController::class, 'publicShow'])->middleware('throttle:60,1');
+Route::post('/appointment/{token}', [AppointmentCareController::class, 'publicChange'])->middleware('throttle:20,1');

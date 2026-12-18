@@ -52,7 +52,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             __html: `window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}
 gtag('js', new Date());
-gtag('config', 'G-JYJVR9YZW2');`,
+if (!window.location.pathname.startsWith('/appointment/')) gtag('config', 'G-JYJVR9YZW2');`,
           }}
         />
         <meta charSet="utf-8" />

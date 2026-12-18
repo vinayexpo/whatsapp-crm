@@ -29,6 +29,7 @@ use App\Services\Notifications\PushNotificationServiceInterface;
 use App\Services\Notifications\WebPushNotificationService;
 use App\Services\Operations\SupportTelemetry;
 use App\Services\Operations\WorkflowHistory;
+use App\Services\Productivity\CustomerFeedback;
 use App\Services\Voice\FakeVoiceCallQualificationService;
 use App\Services\Voice\FakeVoiceCallService;
 use App\Services\Voice\OpenAiVoiceCallQualificationService;
@@ -93,6 +94,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Conversation::observe(CustomerFeedback::class);
         Conversation::observe(SupportTelemetry::class);
         AutomationFlow::observe(WorkflowHistory::class);
         ChatMenuFlow::observe(WorkflowHistory::class);

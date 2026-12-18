@@ -7,6 +7,7 @@ use App\Events\ConversationUpdated;
 use App\Jobs\Concerns\NotifiesOnFailure;
 use App\Jobs\Middleware\PaceCampaign;
 use App\Models\ApiConnection;
+use App\Models\Appointment;
 use App\Models\Campaign;
 use App\Models\CampaignRecipient;
 use App\Models\Conversation;
@@ -71,6 +72,14 @@ class SendCampaignMessage implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        if ($campaign->appointment_id) {
+            $appointment = Appointment::where('company_id', $campaign->company_id)->whereKey($campaign->appointment_id)->first();
+            if (! $appointment || $appointment->status !== 'confirmed' || ! $appointment->starts_at->isFuture() || $appointment->reminder_recipient_id !== $recipient->id || ! $appointment->reminder_consented_at) {
+                $recipient->update(['status' => 'failed', 'failure_reason' => 'Appointment reminder cancelled or outdated.']);
+
+                return;
+            }
+        }
         if (in_array($campaign->status, ['cancelled', 'paused', 'failed'], true)) {
             $recipient->update(['status' => 'failed', 'failure_reason' => 'Campaign stopped before submission.']);
 

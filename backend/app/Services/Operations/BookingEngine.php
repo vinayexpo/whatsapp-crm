@@ -24,7 +24,7 @@ class BookingEngine
             return [];
         }
         $close = $day->setTimeFromTimeString($range['close']);
-        $busy = Appointment::where('booking_service_id', $service->id)->where('status', 'confirmed')->where('starts_at', '<', $day->addDay()->utc())->where('ends_at', '>', $day->utc())->get(['starts_at', 'ends_at']);
+        $busy = Appointment::withoutGlobalScopes()->where('company_id', $service->company_id)->where('booking_service_id', $service->id)->where('status', 'confirmed')->where('starts_at', '<', $day->addDay()->utc())->where('ends_at', '>', $day->utc())->get(['starts_at', 'ends_at']);
         $slots = [];
         for ($start = $day->setTimeFromTimeString($range['open']); $start->addMinutes($service->duration_minutes)->lte($close); $start = $start->addMinutes($service->duration_minutes)) {
             $end = $start->addMinutes($service->duration_minutes);
@@ -43,9 +43,9 @@ class BookingEngine
     public function reserve(BookingService $service, array $data, string $source = 'dashboard', ?Contact $contact = null): Appointment
     {
         return DB::transaction(function () use ($service, $data, $source, $contact) {
-            $service = BookingService::whereKey($service->id)->lockForUpdate()->firstOrFail();
+            $service = BookingService::withoutGlobalScopes()->where('company_id', $service->company_id)->whereKey($service->id)->lockForUpdate()->firstOrFail();
             abort_unless($service->active, 422, 'This appointment service is inactive.');
-            $existing = Appointment::where('booking_service_id', $service->id)->where('idempotency_key', $data['idempotencyKey'])->first();
+            $existing = Appointment::withoutGlobalScopes()->where('company_id', $service->company_id)->where('booking_service_id', $service->id)->where('idempotency_key', $data['idempotencyKey'])->first();
             if ($existing) {
                 abort_unless($existing->phone === $data['phone'] && $existing->starts_at->equalTo(CarbonImmutable::parse($data['startsAt'])), 409, 'This request key was used for a different reservation.');
 
@@ -55,7 +55,7 @@ class BookingEngine
             $slots = $this->slots($service, $start->timezone($service->timezone)->toDateString());
             abort_unless(collect($slots)->contains(fn ($s) => CarbonImmutable::parse($s['startsAt'])->equalTo($start)), 409, 'This slot is unavailable. Refresh availability and choose another time.');
 
-            return Appointment::create(['company_id' => $service->company_id, 'booking_service_id' => $service->id, 'contact_id' => $contact?->id, 'customer_name' => $data['customerName'], 'phone' => $data['phone'], 'starts_at' => $start, 'ends_at' => $start->addMinutes($service->duration_minutes), 'status' => 'confirmed', 'idempotency_key' => $data['idempotencyKey'], 'source' => $source]);
+            return Appointment::create(['company_id' => $service->company_id, 'booking_service_id' => $service->id, 'contact_id' => $contact?->id, 'customer_name' => $data['customerName'], 'phone' => $data['phone'], 'starts_at' => $start, 'ends_at' => $start->addMinutes($service->duration_minutes), 'status' => 'confirmed', 'idempotency_key' => $data['idempotencyKey'], 'source' => $source, 'reminder_consented_at' => ($data['reminderConsent'] ?? false) ? now() : null]);
         });
     }
 }

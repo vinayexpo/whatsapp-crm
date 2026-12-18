@@ -3,12 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PaginatedResponse, PhonebookFolder } from "~/data/types";
 import { CampaignBuilderDialog } from "./campaign-builder-dialog";
 
-const { listPhonebookFolders, getPhonebookFolder } = vi.hoisted(() => ({
+const { listPhonebookFolders, getPhonebookFolder, apiRequest } = vi.hoisted(() => ({
+  apiRequest: vi.fn(),
   listPhonebookFolders: vi.fn(),
   getPhonebookFolder: vi.fn(),
 }));
 
 vi.mock("~/utils/api-client", () => ({
+  apiRequest,
   apiClient: {
     listPhonebookFolders,
     getPhonebookFolder,
@@ -32,6 +34,7 @@ function builder(open = true) {
 }
 
 beforeEach(() => {
+  apiRequest.mockReset().mockResolvedValue({data:[]});
   listPhonebookFolders.mockReset();
   getPhonebookFolder.mockReset();
 });
@@ -97,4 +100,13 @@ describe("campaign phonebook audience", () => {
     expect(screen.queryByRole("option", { name: "Stale folder (12)" })).toBeNull();
     expect(listPhonebookFolders).toHaveBeenCalledTimes(2);
   });
+});
+
+it("selects a dynamic segment without requiring a tag or phonebook", async () => {
+  apiRequest.mockResolvedValue({data:[{uuid:"segment-1",name:"Interested leads",memberCount:4}]});
+  render(builder());
+  fireEvent.click(screen.getByRole("button",{name:"Dynamic segment"}));
+  fireEvent.mouseDown(await screen.findByRole("combobox",{name:"Dynamic segment"}));
+  fireEvent.click(await screen.findByRole("option",{name:"Interested leads (4)"}));
+  expect(screen.getByText(/4 contacts match this segment/)).toBeTruthy();
 });

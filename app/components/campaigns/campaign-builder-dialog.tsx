@@ -1,3 +1,4 @@
+import { apiRequest } from "~/utils/api-client";
 import { useEffect, useMemo, useState } from "react";
 import Dialog from "@mui/material/Dialog";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -51,6 +52,7 @@ interface CampaignBuilderDialogProps {
     attachmentFile?: File | null;
     audienceTag?: string | null;
     phonebookFolderId?: string | null;
+  segmentId?: string | null;
     scheduledAt?: string | null;
     templateId?: string | null;
     templateVariables?: Record<string, string> | null;
@@ -74,7 +76,11 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
   const [selectedVoiceAgentId, setSelectedVoiceAgentId] = useState("");
   const [callFlows, setCallFlows] = useState<WhatsappCallFlow[]>([]);
   const [selectedCallFlowId, setSelectedCallFlowId] = useState("");
-  const [audienceMode, setAudienceMode] = useState<"tag" | "folder">("tag");
+  const [audienceMode, setAudienceMode] = useState<"tag" | "folder" | "segment">("tag");
+  const [segments,setSegments]=useState<{uuid:string;name:string;memberCount:number}[]>([]);
+  const [segmentId,setSegmentId]=useState("");
+  const [segmentError,setSegmentError]=useState("");
+  useEffect(()=>{if(open)apiRequest<{data:typeof segments}>("/api/v1/productivity/segments").then(r=>{setSegments(r.data);setSegmentError("");}).catch(()=>setSegmentError("Could not load dynamic segments. Reopen this dialog to retry."));},[open]);
   const [audienceTag, setAudienceTag] = useState("VIP");
   const [folders, setFolders] = useState<PhonebookFolder[]>([]);
   const [foldersLoading, setFoldersLoading] = useState(false);
@@ -193,6 +199,7 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
   const isCallMode = campaignMode !== "message";
 
   const recipientCount = useMemo(() => {
+    if(audienceMode === "segment") return segments.find(s=>s.uuid===segmentId)?.memberCount??0;
     if (audienceMode === "folder") {
       if (!selectedFolderDetail) return 0;
       return (selectedFolderDetail.contacts ?? []).filter(
@@ -202,7 +209,7 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
     return contacts.filter(
       (c) => c.tags.includes(audienceTag) && (isCallMode || channel === "both" || c.channel === channel),
     ).length;
-  }, [audienceMode, selectedFolderDetail, contacts, audienceTag, channel, isCallMode]);
+  }, [audienceMode, selectedFolderDetail, contacts, audienceTag, channel, isCallMode, segments, segmentId]);
 
   function resetAndClose() {
     setActiveStep(0);
@@ -213,6 +220,7 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
     setSelectedCallFlowId("");
     setAudienceMode("tag");
     setAudienceTag("VIP");
+    setSegmentId("");
     setPhonebookFolderId("");
     setMessageMode("custom");
     setMessage("");
@@ -238,6 +246,7 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
       attachmentType: !isCallMode && attachmentEnabled ? attachmentType : null,
       attachmentUrl: !isCallMode && attachmentEnabled && attachmentSource === "url" ? attachmentUrl.trim() : null,
       attachmentFile: !isCallMode && attachmentEnabled && attachmentSource === "upload" ? attachmentFile : null,
+      segmentId: audienceMode === "segment" ? segmentId : null,
       audienceTag: audienceMode === "tag" ? audienceTag : null,
       phonebookFolderId: audienceMode === "folder" ? phonebookFolderId : null,
       voiceAgentId: campaignMode === "voiceCall" ? selectedVoiceAgentId : null,
@@ -256,7 +265,7 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
     name.trim().length > 0 &&
     (audienceMode === "tag"
       ? audienceTag.length > 0
-      : !foldersLoading && !foldersError && Boolean(selectedFolderSummary)) &&
+      : audienceMode === "segment" ? Boolean(segmentId) && !segmentError : !foldersLoading && !foldersError && Boolean(selectedFolderSummary)) &&
     (campaignMode === "voiceCall"
       ? selectedVoiceAgentId.length > 0
       : campaignMode === "whatsappCall"
@@ -408,10 +417,11 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
                 exclusive
                 onChange={(_, value) => value && setAudienceMode(value)}
                 size="small"
-                sx={{ mb: 1.5 }}
+                sx={{ mb: 1.5, flexWrap: "wrap" }}
               >
                 <ToggleButton value="tag">By tag</ToggleButton>
                 <ToggleButton value="folder">By phonebook folder</ToggleButton>
+                <ToggleButton value="segment">Dynamic segment</ToggleButton>
               </ToggleButtonGroup>
 
               {audienceMode === "tag" ? (
@@ -426,7 +436,7 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
                     />
                   ))}
                 </Stack>
-              ) : foldersLoading ? (
+              ) : audienceMode === "segment" ? (<Stack spacing={1.5}>{segmentError&&<Alert severity="error">{segmentError}</Alert>}<TextField select fullWidth label="Dynamic segment" value={segmentId} onChange={e=>setSegmentId(e.target.value)}>{segments.map(s=><MenuItem key={s.uuid} value={s.uuid}>{s.name} ({s.memberCount})</MenuItem>)}</TextField><Typography variant="body2" color="text.secondary">Membership is evaluated again when the campaign dispatches. Channel and opt-out checks still apply. Manage rules in Team tools.</Typography></Stack>) : foldersLoading ? (
                 <Typography role="status" variant="body2" sx={{ color: "text.secondary" }}>
                   Loading phonebook folders…
                 </Typography>
@@ -668,7 +678,7 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
                     Audience
                   </Typography>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                    {audienceMode === "tag" ? audienceTag : selectedFolderSummary?.name ?? "—"} ({recipientCount}{" "}
+                    {audienceMode === "tag" ? audienceTag : audienceMode === "segment" ? segments.find(s=>s.uuid===segmentId)?.name : selectedFolderSummary?.name ?? "—"} ({recipientCount}{" "}
                     recipients)
                   </Typography>
                 </Stack>

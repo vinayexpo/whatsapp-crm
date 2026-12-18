@@ -33,6 +33,8 @@ export default [
   route("commerce-catalog", "routes/commerce-catalog.tsx"),
   route("commerce-orders", "routes/commerce-orders.tsx"),
   route("commerce-reports", "routes/commerce-reports.tsx"),
+  route("team-tools", "routes/team-tools.tsx"),
+  route("appointment/:token", "routes/appointment-manage.tsx"),
   route("operations", "routes/operations.tsx"),
   route("settings", "routes/settings.tsx"),
   ...devRoutes,

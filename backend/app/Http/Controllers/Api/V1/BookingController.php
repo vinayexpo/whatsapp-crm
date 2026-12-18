@@ -7,6 +7,7 @@ use App\Models\Appointment;
 use App\Models\BookingService;
 use App\Models\WhatsappFlow;
 use App\Services\Operations\BookingEngine;
+use App\Services\Productivity\AppointmentCare;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -67,7 +68,7 @@ class BookingController extends Controller
     public function cancel(Request $r, Appointment $appointment)
     {
         abort_unless($appointment->company_id === $this->company($r), 404);
-        $appointment->update(['status' => 'cancelled']);
+        app(AppointmentCare::class)->change($appointment, 'cancel');
 
         return response()->json(['data' => $appointment]);
     }
@@ -84,7 +85,7 @@ class BookingController extends Controller
 
     private function bookingData(Request $r): array
     {
-        return $r->validate(['customerName' => 'required|string|max:160', 'phone' => 'required|regex:/^\+?[0-9]{7,15}$/', 'startsAt' => 'required|date', 'idempotencyKey' => 'required|string|max:100']);
+        return $r->validate(['reminderConsent' => 'sometimes|boolean', 'customerName' => 'required|string|max:160', 'phone' => 'required|regex:/^\+?[0-9]{7,15}$/', 'startsAt' => 'required|date', 'idempotencyKey' => 'required|string|max:100']);
     }
 
     public function external(Request $r, string $uuid, BookingEngine $engine)
@@ -103,7 +104,7 @@ class BookingController extends Controller
         if ($r->isMethod('DELETE')) {
             $d = $r->validate(['appointmentId' => 'required|uuid']);
             $a = Appointment::withoutGlobalScopes()->where('booking_service_id', $s->id)->where('uuid', $d['appointmentId'])->firstOrFail();
-            $a->update(['status' => 'cancelled']);
+            app(AppointmentCare::class)->change($a, 'cancel');
 
             return response()->json(['data' => ['status' => 'cancelled']]);
         }

@@ -32,6 +32,7 @@ use App\Services\Messaging\MarketingConsent;
 use App\Services\Messaging\TeamOperations;
 use App\Services\Messaging\WhatsAppMediaDownloader;
 use App\Services\Notifications\NotificationDispatchService;
+use App\Services\Productivity\CustomerFeedback;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
@@ -291,9 +292,16 @@ class ProcessInboundWhatsAppMessage implements ShouldQueue
             }
         }
         $optedOut = app(MarketingConsent::class)->receive($conversation, $message->text ?? '');
-        app(TeamOperations::class)->inbound($conversation, $message);
-        app(DripEngine::class)->inbound($conversation, $message, $optedOut);
-        CampaignRecipient::markMostRecentAsRepliedForContact($conversation->contact_id);
+        $feedbackHandled = app(CustomerFeedback::class)->receive($conversation, $message);
+        if (! $feedbackHandled) {
+            app(TeamOperations::class)->inbound($conversation, $message);
+        }
+        if (! $feedbackHandled) {
+            app(DripEngine::class)->inbound($conversation, $message, $optedOut);
+        }
+        if (! $feedbackHandled) {
+            CampaignRecipient::markMostRecentAsRepliedForContact($conversation->contact_id);
+        }
 
         if ($isNewContact) {
             $this->logActivity($companyId, 'contact', "New contact added: {$profileName}", 'whatsapp');
@@ -325,6 +333,9 @@ class ProcessInboundWhatsAppMessage implements ShouldQueue
                 ['conversationId' => $conversation->uuid],
             ));
 
+        if ($feedbackHandled) {
+            return;
+        }
         if ($optedOut) {
             app(CommerceMessageSender::class)->send($conversation, 'Marketing messages and cart reminders stopped. Reply START to subscribe to marketing again.');
 

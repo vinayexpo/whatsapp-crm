@@ -9,8 +9,10 @@ use App\Models\ActivityLog;
 use App\Models\Campaign;
 use App\Models\CampaignRecipient;
 use App\Models\Contact;
+use App\Models\CustomerSegment;
 use App\Models\User;
 use App\Services\Notifications\NotificationDispatchService;
+use App\Services\Productivity\SegmentAudience;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -54,6 +56,15 @@ class DispatchCampaigns extends Command
                 ->whereHas('tags', fn ($q) => $q->where('name', $campaign->audience_tag))
                 ->when(! $isCallCampaign && $campaign->channel !== 'both', fn ($q) => $q->where('channel', $campaign->channel));
 
+        if ($campaign->customer_segment_id) {
+            $segment = CustomerSegment::where('company_id', $campaign->company_id)->find($campaign->customer_segment_id);
+            if (! $segment) {
+                $campaign->update(['status' => 'failed']);
+
+                return;
+            }
+            $contacts = app(SegmentAudience::class)->query($segment)->when(! $isCallCampaign && $campaign->channel !== 'both', fn ($q) => $q->where('channel', $campaign->channel));
+        }
         $recipientCount = $contacts->count();
         $contacts->chunkById(500, function ($batch) use ($campaign) {
             $recipientIds = [];

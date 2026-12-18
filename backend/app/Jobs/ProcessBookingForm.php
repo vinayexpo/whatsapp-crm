@@ -57,7 +57,7 @@ class ProcessBookingForm implements ShouldBeUnique, ShouldQueue
                 throw new \InvalidArgumentException;
             }
             $start = CarbonImmutable::parse($date.' '.$time, $s->timezone);
-            $a = $engine->reserve($s, ['customerName' => mb_substr((string) ($this->response[$s->name_field] ?? $c->contact->name), 0, 160), 'phone' => $c->contact->phone ?? $c->contact->handle, 'startsAt' => $start->toIso8601String(), 'idempotencyKey' => 'whatsapp:'.hash('sha256', $this->response['flow_token'])], 'whatsapp', $c->contact);
+            $a = $engine->reserve($s, ['reminderConsent' => ($this->response['appointment_reminders'] ?? false) === true, 'customerName' => mb_substr((string) ($this->response[$s->name_field] ?? $c->contact->name), 0, 160), 'phone' => $c->contact->phone ?? $c->contact->handle, 'startsAt' => $start->toIso8601String(), 'idempotencyKey' => 'whatsapp:'.hash('sha256', $this->response['flow_token'])], 'whatsapp', $c->contact);
             $reply = 'Your '.$s->name.' appointment is confirmed for '.$a->starts_at->timezone($s->timezone)->format('d M Y H:i').' ('.$s->timezone.'). Reference: '.$a->uuid;
         } catch (HttpException|\InvalidArgumentException $e) {
             $reply = 'We could not reserve that appointment time. Please choose another available slot or ask our team for help.';

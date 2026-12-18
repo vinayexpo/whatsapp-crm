@@ -20,7 +20,7 @@ class Company extends Model
 
     protected function casts(): array
     {
-        return ['support_settings' => 'array'];
+        return ['support_settings' => 'array', 'productivity_settings' => 'array'];
     }
 
     public function users(): HasMany

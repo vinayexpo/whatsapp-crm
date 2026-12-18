@@ -8,11 +8,13 @@ use App\Http\Resources\CampaignRecipientResource;
 use App\Http\Resources\CampaignResource;
 use App\Models\Campaign;
 use App\Models\Contact;
+use App\Models\CustomerSegment;
 use App\Models\DailyMetric;
 use App\Models\PhonebookFolder;
 use App\Models\VoiceAgent;
 use App\Models\WhatsappCallFlow;
 use App\Models\WhatsappTemplate;
+use App\Services\Productivity\SegmentAudience;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -29,7 +31,7 @@ class CampaignController extends Controller
 
         return CampaignResource::collection(
             Campaign::query()
-                ->with(['whatsappTemplate', 'phonebookFolder', 'voiceAgent', 'whatsappCallFlow'])
+                ->with(['customerSegment', 'whatsappTemplate', 'phonebookFolder', 'voiceAgent', 'whatsappCallFlow'])
                 ->withCount(['recipients as failed_recipients_count' => fn ($q) => $q->where('status', 'failed')])
                 ->when($request->filled('status'), fn ($q) => $q->where('status', $request->query('status')))
                 ->when($request->filled('channel'), fn ($q) => $q->where('channel', $request->query('channel')))
@@ -126,8 +128,9 @@ class CampaignController extends Controller
             'attachmentType' => ['nullable', 'in:image,video'],
             'attachmentUrl' => ['nullable', 'url'],
             'attachmentFile' => ['nullable', 'file', 'mimes:jpg,jpeg,png,gif,webp,mp4,mov,webm', 'max:51200'],
-            'audienceTag' => ['required_without:phonebookFolderId', 'nullable', 'string'],
-            'phonebookFolderId' => ['required_without:audienceTag', 'nullable', 'string'],
+            'audienceTag' => ['required_without_all:phonebookFolderId,segmentId', 'nullable', 'string'],
+            'phonebookFolderId' => ['required_without_all:audienceTag,segmentId', 'nullable', 'string'],
+            'segmentId' => ['nullable', 'uuid'],
             'scheduledAt' => ['nullable', 'date'],
             'templateId' => ['nullable', 'string'],
             'templateVariables' => ['nullable', 'array'],
@@ -161,6 +164,9 @@ class CampaignController extends Controller
                 'audienceTag' => 'Provide either audienceTag or phonebookFolderId, not both.',
             ]);
         }
+
+        $segment = ! empty($data['segmentId']) ? CustomerSegment::where('company_id', $request->user()->company_id)->where('uuid', $data['segmentId'])->firstOrFail() : null;
+        abort_unless(count(array_filter([$data['audienceTag'] ?? null, $data['phonebookFolderId'] ?? null, $data['segmentId'] ?? null])) === 1, 422, 'Choose exactly one audience: tag, phonebook or dynamic segment.');
 
         $template = null;
 
@@ -223,9 +229,13 @@ class CampaignController extends Controller
                 ->when(! $isCallCampaign && $data['channel'] !== 'both', fn ($q) => $q->where('channel', $data['channel']))
                 ->count()
             : Contact::query()
-                ->whereHas('tags', fn ($q) => $q->where('name', $data['audienceTag']))
+                ->whereHas('tags', fn ($q) => $q->where('name', ($data['audienceTag'] ?? '')))
                 ->when(! $isCallCampaign && $data['channel'] !== 'both', fn ($q) => $q->where('channel', $data['channel']))
                 ->count();
+
+        if ($segment) {
+            $recipientCount = app(SegmentAudience::class)->query($segment)->when(! $isCallCampaign && ($data['channel'] ?? 'whatsapp') !== 'both', fn ($q) => $q->where('channel', $data['channel'] ?? 'whatsapp'))->count();
+        }
 
         $isImmediate = empty($data['scheduledAt']);
 
@@ -236,7 +246,8 @@ class CampaignController extends Controller
             'message' => $data['message'] ?? '',
             'attachment_url' => $attachmentUrl,
             'attachment_type' => $attachmentUrl ? ($data['attachmentType'] ?? null) : null,
-            'audience_tag' => $folder ? null : $data['audienceTag'],
+            'customer_segment_id' => $segment?->id,
+            'audience_tag' => ($folder || $segment) ? null : $data['audienceTag'],
             'phonebook_folder_id' => $folder?->id,
             'recipient_count' => $recipientCount,
             'delivered_count' => 0,

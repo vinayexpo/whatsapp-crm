@@ -73,6 +73,7 @@ const NAV_ITEMS = [
   { label: "Orders", to: "/commerce-orders", icon: ReceiptLongRoundedIcon, hideForAgent: true },
   { label: "Payments", to: "/commerce-payments", icon: ReceiptLongRoundedIcon, hideForAgent: true },
   { label: "Reports", to: "/commerce-reports", icon: AssessmentRoundedIcon, hideForAgent: true, hideForStaff: true },
+  { label: "Team tools", to: "/team-tools", icon: AccountTreeRoundedIcon, commerceOnly: true },
   { label: "Operations", to: "/operations", icon: AssessmentRoundedIcon, adminOnly: true },
   { label: "Settings", to: "/settings", icon: SettingsRoundedIcon },
 ];

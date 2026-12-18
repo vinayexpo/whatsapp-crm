@@ -14,6 +14,8 @@ use App\Models\PaidAdAccount;
 use App\Models\PaidAdCampaign;
 use App\Services\Messaging\DripEngine;
 use App\Services\Operations\SupportTelemetry;
+use App\Services\Productivity\AppointmentCare;
+use App\Services\Productivity\FollowUps;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -55,3 +57,6 @@ Schedule::call(fn () => app(DripEngine::class)->tick())->name('drip-sequences')-
 Schedule::call(fn () => DB::table('conversation_presence')->where('last_seen_at', '<', now()->subDay())->delete())->name('expire-inbox-presence')->hourly()->withoutOverlapping();
 
 Schedule::call(fn () => app(SupportTelemetry::class)->escalate())->name('support-escalations')->everyMinute()->withoutOverlapping();
+
+Schedule::call(fn () => app(FollowUps::class)->overdue())->name('follow-up-reminders')->everyMinute()->withoutOverlapping();
+Schedule::call(fn () => app(AppointmentCare::class)->remind())->name('appointment-reminders')->everyMinute()->withoutOverlapping();

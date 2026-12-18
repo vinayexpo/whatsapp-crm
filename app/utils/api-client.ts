@@ -581,6 +581,7 @@ async function createCampaign(campaign: {
   attachmentFile?: File | null;
   audienceTag?: string | null;
   phonebookFolderId?: string | null;
+  segmentId?: string | null;
   scheduledAt?: string | null;
   templateId?: string | null;
   templateVariables?: Record<string, string> | null;
@@ -595,6 +596,7 @@ async function createCampaign(campaign: {
     formData.append("attachmentFile", campaign.attachmentFile);
     if (campaign.attachmentType) formData.append("attachmentType", campaign.attachmentType);
     if (campaign.audienceTag) formData.append("audienceTag", campaign.audienceTag);
+    if (campaign.segmentId) formData.append("segmentId", campaign.segmentId);
     if (campaign.phonebookFolderId) formData.append("phonebookFolderId", campaign.phonebookFolderId);
     if (campaign.scheduledAt) formData.append("scheduledAt", campaign.scheduledAt);
     if (campaign.templateId) formData.append("templateId", campaign.templateId);

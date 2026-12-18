@@ -19,6 +19,7 @@ class CampaignResource extends JsonResource
             'attachmentType' => $this->attachment_type,
             'templateId' => $this->whatsappTemplate?->uuid,
             'templateVariables' => $this->template_variables,
+            'segmentId' => $this->customerSegment?->uuid,
             'audienceTag' => $this->audience_tag,
             'phonebookFolderId' => $this->phonebookFolder?->uuid,
             'phonebookFolderName' => $this->phonebookFolder?->name,
