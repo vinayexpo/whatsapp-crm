@@ -1,8 +1,21 @@
+# Public content is crawlable; workspace data requires authentication.
+# Allow assets so crawlers can render the public pages.
 User-agent: *
 Allow: /$
-Allow: /login
-Allow: /privacy-policy
-Allow: /terms
+Allow: /industries$
+Allow: /industries/
+Allow: /privacy-policy$
+Allow: /privacy-policy/$
+Allow: /terms$
+Allow: /terms/$
+Allow: /assets/
+Allow: /brand/
+Allow: /icons/
+Allow: /favicon
+Allow: /manifest.webmanifest
+Allow: /sitemap.xml$
+Allow: /llms.txt$
+Allow: /llms-full.txt$
 Disallow: /
 
 Sitemap: https://creativeconnects.web.id/sitemap.xml

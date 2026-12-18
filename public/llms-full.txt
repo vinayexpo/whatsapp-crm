@@ -1,45 +1,412 @@
 # Creative Connects
 
-> Creative Connects is a WhatsApp and Instagram customer relationship management (CRM) platform. It lets businesses manage conversations, contacts, sales pipelines, campaigns, chatbots, and voice calling across WhatsApp Business and Instagram Messaging from a single dashboard.
+> Creative Connects is an AI-powered business communication platform for WhatsApp and Instagram. Teams use business knowledge, automation, a shared inbox, CRM, campaigns, commerce and appointments in a company workspace.
 
-## Overview
+Official website: https://creativeconnects.web.id/
 
-Creative Connects connects a business's WhatsApp Business API and Instagram Messaging API accounts to a shared team inbox and CRM. Each business operates as an isolated "Company" account with its own Agents, contacts, and conversation data. The platform is account-based: all functionality beyond sign-in and the legal pages requires authentication, and there is no public marketing or content site.
+The homepage and industry pages are public. Application workspaces require sign-in and contain private company data. Industry conversations are illustrative demos, not real customers or guaranteed results.
 
-## Core features
+## Product capabilities
 
-- **Unified Inbox**: Agents view and reply to WhatsApp and Instagram conversations in one place, including text, media attachments, and interactive button replies.
-- **Contacts & Phonebook**: Stores contact details (name, phone/handle, email, location, notes, purchase history) and organizes them into phonebook folders and tags.
-- **Sales Pipeline**: A visual, stage-based pipeline for tracking deals and customer journeys tied to each contact.
-- **Campaigns**: Broadcast messaging campaigns sent to segments of contacts over WhatsApp/Instagram.
-- **Templates**: Management of WhatsApp message templates, including submission to Meta for approval.
-- **Chatbots & Chat Menus**: Configurable automated chatbot flows and interactive chat menus for handling common customer requests without an Agent.
-- **Automations**: Automation flows that trigger actions based on conversation or contact events.
-- **AI Assistant**: AI-assisted reply suggestions and conversation help, configurable per Company (including choice of AI provider/model).
-- **Voice Agents & WhatsApp Calling**: Outbound/inbound WhatsApp voice calling with AI voice agents, call recordings, transcripts, and call summaries.
-- **Analytics**: Dashboards covering conversation volume, leads, campaign performance, and daily metrics.
-- **Notifications**: In-app notifications and optional browser push notifications (Web Push/VAPID) for new messages and events.
-- **Roles & Permissions**: Company admins manage Agent accounts and role-based permissions; a separate superadmin role manages Companies at the platform level.
+- **AI assistance and automation:** Answer common questions using business knowledge, build chatbot conversations, create visual menu branches and consent-based drip sequences, and hand conversations over to your team.
+- **Shared inbox:** Manage WhatsApp and Instagram messages with conversation history, attachments, automatic routing, private notes and mentions, colleague activity, response targets and delivery status.
+- **Contacts and CRM:** Organize contacts with tags and phonebooks, import CSV or Excel files, and track leads through sales stages.
+- **Campaigns and templates:** Select audiences using phonebooks or tags, draft utility and marketing templates with your company's AI provider, edit copy and sample values, submit templates for Meta review, build native multi-screen WhatsApp forms, add quick replies and image carousels, schedule paced campaigns with opt-out protection and review delivery results.
+- **Voice and calling:** Use configured AI voice agents, call workflows and WhatsApp calling to support customer enquiries and follow-up.
+- **Commerce:** Set up fulfillment locations, products, inventory and delivery. Sync product details, prices and availability with Meta catalogs in both directions, review conflicts, and manage WhatsApp orders.
+- **Store integrations:** Import Shopify and WooCommerce products and variants, reconcile price and availability changes, and publish through Meta catalog sync. Includes encrypted API credentials, native webhook setup and a signed product API for custom stores.
+- **Cart recovery:** Consent-based WhatsApp reminders for native carts and connected websites, with sending hours, duplicate protection, checkout suppression and dynamic checkout buttons for website carts. Includes Shopify webhooks, a WooCommerce connector and a custom store API.
+- **WhatsApp payments:** Configure company-specific India/Razorpay checkout, send payment requests, verify provider receipts and track payment status.
+- **Meta Ads:** Build campaigns with multiple ad sets for Facebook, Instagram and eligible WhatsApp Status placements. Use image, video and carousel creatives, app promotion, catalog sales, AI drafts, conversion goals, lead forms, custom/lookalike audiences, reviewed two-way sync, placement reports and opt-in spend pauses. Create reusable Meta assets and register A/B experiments. Publishing creates paused ads. Meta permissions, eligibility and tracking setup apply; Status cannot be used in A/B tests.
+- **Analytics:** Review conversation activity, campaign performance, sales pipeline and commerce reports. Track campaign clicks, attributed paid orders and net revenue after reported refunds, with separate currencies and ROI from dated campaign costs.
+- **Operations:** Check company connection health, review and safely retry temporary campaign failures, preview and restore workflows, configure SLA escalation, review AI answers and budgets, and report historical agent assignments and business-hours response times.
+- **Appointments:** Manage service availability, reserve and cancel slots, connect native WhatsApp form submissions, and integrate custom websites using a signed booking API.
+- **Team management:** Manage team members, roles, permissions and company settings.
+- **Platform management:** Superadmins manage companies, users, account status, usage and activity history.
 
-## Integrations
+## Availability and boundaries
 
-- **Meta WhatsApp Business API** and **Instagram Messaging API** — the core channels through which all customer messages and calls flow.
-- **Amazon S3** — stores message attachments and media.
-- **AI language model providers** (OpenAI-compatible) — power the AI Assistant and voice agent transcription/summarization features, where enabled by a Company.
+Features depend on company settings, permissions and connected accounts. AI answers require configured business knowledge and an AI provider; staff should review uncertain or sensitive answers. Meta controls permissions, template approval, advertising placements and account eligibility. Embedded Signup requires platform Meta configuration. WhatsApp payments use India/Razorpay and require eligible merchant accounts. Appointment slots use the application's availability calendar and can connect to WhatsApp form submissions and signed custom website APIs; this does not imply Google or Outlook calendar synchronization. Marketing opt-outs and retry safeguards apply. No universal delivery, ranking, revenue or accuracy guarantee is made.
 
-## Access model
+## Public pages
 
-- **Agents** sign in at `/login` with an email and password issued by their Company.
-- **Companies** are the tenant boundary — each Company's contacts, conversations, and settings are isolated from other Companies.
-- **Superadmins** manage Company accounts platform-wide via a separate superadmin area.
-- First-time platform setup (`/setup`) creates the initial superadmin account.
+- https://creativeconnects.web.id/
+- https://creativeconnects.web.id/industries/
+- https://creativeconnects.web.id/industries/education-edtech/
+- https://creativeconnects.web.id/industries/healthcare/
+- https://creativeconnects.web.id/industries/restaurants/
+- https://creativeconnects.web.id/industries/real-estate/
+- https://creativeconnects.web.id/industries/spas-salons/
+- https://creativeconnects.web.id/industries/gyms/
+- https://creativeconnects.web.id/industries/ecommerce/
+- https://creativeconnects.web.id/industries/events-webinars/
+- https://creativeconnects.web.id/industries/it-services-internet/
+- https://creativeconnects.web.id/industries/hr-recruitment/
+- https://creativeconnects.web.id/industries/banking-fintech/
+- https://creativeconnects.web.id/industries/automobile/
+- https://creativeconnects.web.id/industries/travel-tourism/
+- https://creativeconnects.web.id/industries/government/
+- https://creativeconnects.web.id/industries/marketing-agencies/
+- https://creativeconnects.web.id/industries/photography-studios/
+- https://creativeconnects.web.id/privacy-policy/
+- https://creativeconnects.web.id/terms/
 
-## Docs
+## Education & Edtech
 
-- [Privacy Policy](https://creativeconnects.web.id/privacy-policy): describes what personal data is collected (account, contact, message, call, and push-notification data), how it's used, third-party processors (Meta, AWS, AI providers, telephony providers), retention, and user rights.
-- [Terms & Conditions](https://creativeconnects.web.id/terms): governs use of the platform, including account responsibilities, acceptable use, third-party platform dependency, intellectual property, and liability terms.
-- [Sign in](https://creativeconnects.web.id/login): account sign-in page for existing Agents.
+Source: https://creativeconnects.web.id/industries/education-edtech/
 
-## Notes for crawlers
+Answer course and admissions questions with AI, guide learner enquiries and keep your education team connected in one inbox.
 
-This is a private, authenticated business application. Pages other than `/login`, `/privacy-policy`, and `/terms` require an active session and represent per-Company customer data — they are not public content and should not be indexed or attributed as general web content.
+Audience: Schools, colleges, course providers & edtech teams
+
+### Admissions questions
+
+Teach the assistant your course details, admissions process and office hours. Let your team confirm eligibility, availability and individual decisions.
+
+### Learner support
+
+Give students and parents a clear path to common information, and let staff continue the conversation when an answer needs personal attention.
+
+### Course updates
+
+Organize interested learners and parents into phonebooks and schedule template-based course or open-day updates for eligible, opted-in recipients.
+
+Boundaries: Your team configures course information and messaging workflows. Learning-platform access, student records, attendance and fee collection remain part of your existing education systems.
+
+## Healthcare
+
+Source: https://creativeconnects.web.id/industries/healthcare/
+
+Use AI for service information, guide appointment enquiries and bring your reception team into conversations that need a personal reply.
+
+Audience: Clinics, hospitals & patient support teams
+
+### Service information
+
+Make approved opening hours, directions and service information available in replies without asking reception to repeat them each time.
+
+### Appointment enquiries
+
+Give appointment enquiries a consistent starting point. Reception checks availability and confirms arrangements through the shared inbox.
+
+### Talk to reception
+
+Let staff see the existing conversation when they take over, so visitors can continue their administrative enquiry in the same thread.
+
+Boundaries: Examples cover administrative communication, not diagnosis or medical advice. Appointment availability must be confirmed by staff; no clinical-record integration or healthcare compliance certification is implied.
+
+## Restaurants
+
+Source: https://creativeconnects.web.id/industries/restaurants/
+
+Help guests explore your menu with AI, guide ordering conversations and manage the order journey alongside your customer messages.
+
+Audience: Restaurant owners & service teams
+
+### Menu questions
+
+Use your configured business knowledge and product catalog to help guests discover dishes. Staff should confirm allergies and special requirements.
+
+### Ordering
+
+Connect configured shopping menus with your catalog, branches and order management. Set delivery zones and payment options for your operation.
+
+### Guest support
+
+Keep guest conversations and commerce operations in the same workspace, so your staff can review an order and respond personally.
+
+Boundaries: Ordering, delivery and payments depend on your configured commerce flow and connected services. Your team confirms special dietary requirements and order changes.
+
+## Real estate
+
+Source: https://creativeconnects.web.id/industries/real-estate/
+
+Answer property FAQs with AI, organize buyer interest and give your agents the context to follow up on WhatsApp and Instagram.
+
+Audience: Property agents & sales teams
+
+### Property questions
+
+Add approved project information and common buying questions to your assistant. Agents confirm live availability, pricing and terms.
+
+### Buyer interests
+
+Use menus and contact organization to give enquiries a clear path, then track lead stages and deal context in your sales pipeline.
+
+### Visit enquiries
+
+Keep visit requests with the conversation history and assign an agent to follow up. Confirm schedules personally with the buyer.
+
+Boundaries: Agents confirm property availability, pricing and visits. The product provides messaging and CRM workflows, not a built-in property listing feed or site-visit calendar.
+
+## Spas & Salons
+
+Source: https://creativeconnects.web.id/industries/spas-salons/
+
+Answer spa and salon service questions with AI, guide appointment requests and keep your team connected to clients in one inbox.
+
+Audience: Spa, salon & front-desk teams
+
+### Service questions
+
+Teach your assistant spa and salon service descriptions, opening hours and FAQs so clients can find a useful starting point for their enquiry.
+
+### Appointment requests
+
+Make it easy for front-desk staff to continue appointment conversations. Your team checks practitioner availability and confirms the booking.
+
+### Client updates
+
+Use contact groups and scheduled template campaigns to share new services or seasonal offers with eligible clients who want to hear from you.
+
+Boundaries: Appointment requests are confirmed by your staff. No built-in stylist calendar or automatic appointment booking is implied.
+
+## Gyms
+
+Source: https://creativeconnects.web.id/industries/gyms/
+
+Use AI to answer membership questions, guide tour enquiries and keep your team ready to continue every promising conversation.
+
+Audience: Gym owners & membership teams
+
+### Membership questions
+
+Make your configured facilities, hours and membership FAQs available to prospective members. Staff confirm current pricing and eligibility.
+
+### Tour enquiries
+
+Keep tour enquiries organized with contact details, tags and lead stages. Give the membership team the conversation context to follow up.
+
+### Member updates
+
+Organize eligible members and share event information or membership announcements through scheduled template campaigns.
+
+Boundaries: Your team confirms tours, membership terms and prices. These examples do not imply class booking, access-control integration or personalized fitness advice.
+
+## Ecommerce
+
+Source: https://creativeconnects.web.id/industries/ecommerce/
+
+Bring AI product answers, guided shopping menus and customer support into the same workspace as your catalog and orders.
+
+Audience: Store owners & customer support teams
+
+### Product discovery
+
+Combine business knowledge with a configured catalog and shopping menus so shoppers have a clear route to discovering your products.
+
+### Guided shopping
+
+Configure product selection and ordering flows alongside your catalog, inventory, payments and order management.
+
+### Order support
+
+Keep customer questions and order operations in one workspace. Assign a team member to review the order and continue the conversation.
+
+Boundaries: Connect Shopify or WooCommerce to import products and variants into your Meta catalog. Cart recovery requires consent, an approved WhatsApp template and an enabled integration. Custom websites use signed server events.
+
+## Events & Webinar
+
+Source: https://creativeconnects.web.id/industries/events-webinars/
+
+Use AI to answer event questions, guide registration enquiries and organize timely updates for your opted-in audience.
+
+Audience: Event organizers, hosts & audience teams
+
+### Event questions
+
+Add the agenda, venue or joining guidance to your assistant so attendees can explore the event before contacting an organizer.
+
+### Registration help
+
+Give registration questions a consistent starting point. Let organizers confirm registration, ticket details and joining arrangements using your existing event tools.
+
+### Audience updates
+
+Organize eligible attendees into phonebooks and schedule approved template messages for event information or follow-up resources.
+
+Boundaries: Your team supplies event details and confirms registration. Ticketing, webinar hosting and attendance remain in your existing event services unless a separate integration is configured.
+
+## IT Services & Internet
+
+Source: https://creativeconnects.web.id/industries/it-services-internet/
+
+Answer service FAQs with AI, guide connection enquiries and give your support team the conversation context to continue.
+
+Audience: IT service providers, ISPs & support teams
+
+### Service questions
+
+Make your approved service descriptions, hours and contact options available to prospective customers without repeating the same information in every conversation.
+
+### Connection enquiries
+
+Keep coverage and installation enquiries organized for your team to review. Staff confirm availability through your existing service systems.
+
+### Support routing
+
+Use menus to identify the enquiry topic and give agents the existing message context. Share only troubleshooting guidance approved by your service team.
+
+Boundaries: Staff confirm coverage and service availability. Network diagnostics, provisioning, billing and ticket systems require your existing tools or separately configured integrations.
+
+## HR & Recruitment
+
+Source: https://creativeconnects.web.id/industries/hr-recruitment/
+
+Use AI for hiring FAQs, guide candidate enquiries and keep recruiter conversations organized from the first message.
+
+Audience: Recruiters, hiring teams & people operations
+
+### Role questions
+
+Teach the assistant approved role descriptions, application instructions and common hiring questions. Recruiters confirm current openings and individual details.
+
+### Application help
+
+Provide a clear starting point for application questions, organize interested contacts and let recruiters continue individual enquiries through the shared inbox.
+
+### Recruiter follow-up
+
+Keep candidate messages in one place and assign follow-up to your team. Recruiters confirm interview times and hiring decisions using their existing process.
+
+Boundaries: Your team controls hiring decisions and candidate communication. Applicant tracking, background checks, payroll and interview calendars remain in your existing HR systems.
+
+## Banking & Fintech
+
+Source: https://creativeconnects.web.id/industries/banking-fintech/
+
+Answer approved service FAQs with AI, guide application enquiries and connect customers with your support team for individual help.
+
+Audience: Customer service, onboarding & support teams
+
+### Service information
+
+Give customers a clear path to approved public information, opening hours and contact options. Keep account-specific requests with authorized staff.
+
+### Application guidance
+
+Use menus and approved information to explain where customers can begin. Staff confirm eligibility, documentation and application progress through your existing secure systems.
+
+### Customer support
+
+Organize general support enquiries and keep conversation context available to authorized staff. Direct sensitive account requests to your established secure channels.
+
+Boundaries: Examples cover general communication, not financial advice or account transactions. Core banking, identity checks and payment execution require approved systems and integrations; no financial-services compliance certification is implied.
+
+## Automobile
+
+Source: https://creativeconnects.web.id/industries/automobile/
+
+Answer vehicle and service questions with AI, guide test-drive enquiries and help your team follow up in one shared inbox.
+
+Audience: Dealerships, vehicle service centres & sales teams
+
+### Vehicle questions
+
+Add approved model information and dealership FAQs to your assistant. Sales staff confirm current stock, specifications and pricing.
+
+### Test-drive enquiries
+
+Organize interested contacts with tags and lead stages, and give sales staff the conversation context to confirm test-drive arrangements.
+
+### Service enquiries
+
+Give service questions a clear starting point and let staff continue the enquiry in the same thread using your existing workshop process.
+
+Boundaries: Your team confirms stock, prices, test drives and service appointments. Workshop scheduling, vehicle diagnostics, finance decisions and dealer-management systems remain in your existing tools.
+
+## Travel & Tourism
+
+Source: https://creativeconnects.web.id/industries/travel-tourism/
+
+Use AI to explain your travel offerings, guide trip enquiries and keep your travel team ready to continue the conversation.
+
+Audience: Travel agencies, tour operators & guest support teams
+
+### Trip discovery
+
+Make your configured destination descriptions, tour information and common travel-service questions available before a specialist takes over.
+
+### Trip enquiries
+
+Keep destination and trip enquiries organized for staff to review. Your travel team checks availability and prepares individual quotations in its existing booking tools.
+
+### Traveller updates
+
+Organize eligible audiences by travel interests and schedule approved template messages for tour announcements and follow-up information.
+
+Boundaries: Staff confirm availability, fares, itineraries and booking terms. Flight or hotel reservations, live inventory, payments and visa decisions require your existing providers and processes.
+
+## Government
+
+Source: https://creativeconnects.web.id/industries/government/
+
+Answer approved public FAQs with AI, guide service enquiries and help staff continue citizen conversations with context.
+
+Audience: Public service offices & citizen support teams
+
+### Public information
+
+Add approved opening hours, office locations and public service information so people can find common answers before contacting staff.
+
+### Service guidance
+
+Use service menus to guide general questions. Staff confirm requirements and direct people to official forms and application channels.
+
+### Citizen support
+
+Organize general citizen enquiries and keep message context available to authorized staff, with sensitive requests handled through established official channels.
+
+Boundaries: Examples cover public information and enquiry routing. Eligibility decisions, official applications, identity verification, case records and emergency response remain with authorized services; no government integration or certification is implied.
+
+## Marketing Agencies
+
+Source: https://creativeconnects.web.id/industries/marketing-agencies/
+
+Use AI for agency service questions, guide project enquiries and keep account conversations and campaign audiences organized.
+
+Audience: Agency owners, business development & account teams
+
+### Agency services
+
+Teach the assistant your service descriptions, working process and common questions so prospective clients can find a clear starting point.
+
+### Project enquiries
+
+Keep project enquiries organized with contact details, tags and lead stages. Assign follow-up so the team can review scope and prepare proposals through its existing process.
+
+### Audience outreach
+
+Plan template-based messaging for eligible audiences in your workspace. Use conversation history and team assignments to continue replies personally.
+
+Boundaries: Messaging, CRM and supported Meta Ads workflows are available in the workspace. Other ad networks, social publishing, cross-platform attribution and project management require your existing tools. Configure client workspaces and permissions appropriately.
+
+## Photography & Studios
+
+Source: https://creativeconnects.web.id/industries/photography-studios/
+
+Answer photography package questions with AI, guide shoot enquiries and automate client updates while your studio team handles the creative details.
+
+Audience: Photographers, creative studios & production teams
+
+### Photography packages
+
+Add your session types, package descriptions, studio location and preparation FAQs so clients can find common answers while you focus on a shoot.
+
+### Shoot enquiries
+
+Guide new enquiries with chat menus, organize contacts by shoot type and track follow-up in your CRM. Your studio confirms dates, scope and pricing personally.
+
+### Client updates
+
+Organize eligible, opted-in clients in phonebooks and schedule approved template messages for session announcements or studio updates. Continue their replies in the shared inbox.
+
+Boundaries: Your team confirms shoot availability, quotes and bookings. Studio calendars, contracts, payments, photo editing and gallery delivery remain in your existing tools unless separately integrated.
+
+## Legal and access
+
+Privacy: https://creativeconnects.web.id/privacy-policy
+Terms: https://creativeconnects.web.id/terms
+Existing account sign-in: https://creativeconnects.web.id/login
+
+Public pages describe capabilities. They do not expose company contacts, messages, account secrets or private operational records.

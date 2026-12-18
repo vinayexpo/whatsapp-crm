@@ -3,12 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "npm run build:widget && react-router build",
+    "build": "node scripts/generate-discovery.mjs && npm run build:widget && react-router build",
     "build:widget": "vite build --config vite.widget.config.ts",
     "dev": "react-router dev",
     "start": "react-router-serve ./build/server/index.js",
     "typecheck": "react-router typegen && tsc",
     "test": "vitest run",
+    "test:discovery": "node scripts/validate-discovery.mjs",
     "test:commerce-connectors": "node --test tests/integrations/commerce-connectors.node.mjs"
   },
   "dependencies": {

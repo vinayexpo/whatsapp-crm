@@ -1,3 +1,4 @@
+import { DiscoveryMeta } from "~/components/public/discovery-meta";
 import { useEffect } from "react";
 import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 
@@ -62,6 +63,7 @@ gtag('config', 'G-JYJVR9YZW2');`,
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="Creative Connects" />
         <Meta />
+        <DiscoveryMeta />
         <script src={colorSchemeApi} data-light-class="light-theme" data-dark-class="dark-theme"></script>
         <Links />
       </head>

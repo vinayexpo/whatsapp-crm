@@ -7,7 +7,7 @@ import { BrandLogo } from "~/components/brand-logo/brand-logo";
 import type { Route } from "./+types/privacy-policy";
 
 export function meta({}: Route.MetaArgs) {
-  return [{ title: "Privacy Policy — Creative Connects" }];
+  return [{ name: "description", content: "How Creative Connects handles account, contact, message and call data, privacy rights and third-party services." }, { title: "Privacy Policy — Creative Connects" }];
 }
 
 const LAST_UPDATED = "September 4, 2026";

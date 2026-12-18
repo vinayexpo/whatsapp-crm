@@ -24,14 +24,12 @@ import { WorkflowGraphic } from "~/components/public/workflow-motion";
 
 export function meta() {
   return [
-    { title: "Creative Connects — Your AI team. Always connected." },
+    { title: "Creative Connects | WhatsApp AI Automation & Team Inbox" },
     {
       name: "description",
       content:
         "Connect AI replies, template and ad drafting, WhatsApp and Instagram, automation, CRM, two-way Meta Ads and catalog sync, and India/Razorpay payments in one workspace.",
     },
-    { property: "og:title", content: "Creative Connects — Your AI team. Always connected." },
-    { property: "og:description", content: "Conversations, AI and automation. Working together." },
   ];
 }
 

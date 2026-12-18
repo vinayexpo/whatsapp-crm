@@ -1,11 +1,42 @@
 # Creative Connects
 
-> Creative Connects is a WhatsApp and Instagram customer relationship management (CRM) platform. It lets businesses manage conversations, contacts, sales pipelines, campaigns, chatbots, and voice calling across WhatsApp Business and Instagram Messaging from a single dashboard.
+> Creative Connects is an AI-powered business communication platform for WhatsApp and Instagram. Teams use business knowledge, automation, a shared inbox, CRM, campaigns, commerce and appointments in a company workspace.
 
-Creative Connects connects to a business's WhatsApp Business API and Instagram Messaging API accounts, giving teams ("Agents") a shared inbox for customer conversations, a visual sales pipeline, contact and phonebook management, broadcast campaigns, automation flows, AI-assisted replies, and WhatsApp voice calling. Access is account-based (per-Company, per-Agent) and requires authentication; there is no public content beyond sign-in and legal pages.
+Official website: https://creativeconnects.web.id/
 
-## Docs
+The homepage and industry pages are public. Application workspaces require sign-in and contain private company data. Industry conversations are illustrative demos, not real customers or guaranteed results.
 
-- [Privacy Policy](https://creativeconnects.web.id/privacy-policy): what personal data is collected and how it's used
-- [Terms & Conditions](https://creativeconnects.web.id/terms): terms governing use of the platform
-- [Sign in](https://creativeconnects.web.id/login): account sign-in page
+## Product
+
+- [Platform overview](https://creativeconnects.web.id/): AI replies, automation, shared inbox, CRM, campaigns, Meta Ads and WhatsApp commerce.
+- [Industries](https://creativeconnects.web.id/industries/): AI and automation examples for 16 sectors.
+- [Full product reference](https://creativeconnects.web.id/llms-full.txt): capabilities, setup boundaries and industry use cases.
+
+## Industries
+
+- [Education & Edtech](https://creativeconnects.web.id/industries/education-edtech/): Admissions, course enquiries and learner communication.
+- [Healthcare](https://creativeconnects.web.id/industries/healthcare/): Service FAQs, appointment enquiries and reception support.
+- [Restaurants](https://creativeconnects.web.id/industries/restaurants/): Menu discovery, ordering conversations and guest support.
+- [Real estate](https://creativeconnects.web.id/industries/real-estate/): Property enquiries, buyer interests and sales follow-up.
+- [Spas & Salons](https://creativeconnects.web.id/industries/spas-salons/): Spa and salon services, appointment enquiries and client updates.
+- [Gyms](https://creativeconnects.web.id/industries/gyms/): Membership FAQs, tour enquiries and member communication.
+- [Ecommerce](https://creativeconnects.web.id/industries/ecommerce/): Product discovery, guided shopping and order support.
+- [Events & Webinar](https://creativeconnects.web.id/industries/events-webinars/): Event FAQs, registration enquiries and audience updates.
+- [IT Services & Internet](https://creativeconnects.web.id/industries/it-services-internet/): Service information, connection enquiries and support routing.
+- [HR & Recruitment](https://creativeconnects.web.id/industries/hr-recruitment/): Role FAQs, application enquiries and recruiter follow-up.
+- [Banking & Fintech](https://creativeconnects.web.id/industries/banking-fintech/): Approved FAQs, application guidance and customer support.
+- [Automobile](https://creativeconnects.web.id/industries/automobile/): Vehicle FAQs, test-drive enquiries and service support.
+- [Travel & Tourism](https://creativeconnects.web.id/industries/travel-tourism/): Destination FAQs, trip enquiries and traveller support.
+- [Government](https://creativeconnects.web.id/industries/government/): Public FAQs, service guidance and citizen enquiry routing.
+- [Marketing Agencies](https://creativeconnects.web.id/industries/marketing-agencies/): Service FAQs, project enquiries and client communication.
+- [Photography & Studios](https://creativeconnects.web.id/industries/photography-studios/): Package FAQs, shoot enquiries and client updates.
+
+## Policies
+
+- [Privacy policy](https://creativeconnects.web.id/privacy-policy/): handling of account, contact and communication data.
+- [Terms](https://creativeconnects.web.id/terms/): platform responsibilities and third-party dependencies.
+
+## Optional
+
+- [Sign in](https://creativeconnects.web.id/login): access for existing company accounts; not public product documentation.
+- [Sitemap](https://creativeconnects.web.id/sitemap.xml): canonical public pages.

@@ -7,7 +7,7 @@ import { BrandLogo } from "~/components/brand-logo/brand-logo";
 import type { Route } from "./+types/terms";
 
 export function meta({}: Route.MetaArgs) {
-  return [{ title: "Terms & Conditions — Creative Connects" }];
+  return [{ name: "description", content: "Terms for using Creative Connects, including account responsibilities, acceptable use and third-party platform dependencies." }, { title: "Terms & Conditions — Creative Connects" }];
 }
 
 const LAST_UPDATED = "September 4, 2026";

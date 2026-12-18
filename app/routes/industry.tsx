@@ -20,9 +20,6 @@ export function meta({ params }: Route.MetaArgs) {
   return [
     { title: `AI & automation for ${industry.name.toLowerCase()} — Creative Connects` },
     { name: "description", content: industry.description },
-    { property: "og:title", content: industry.headline },
-    { property: "og:description", content: industry.description },
-    { tagName: "link", rel: "canonical", href: `https://creativeconnects.web.id/industries/${industry.slug}` },
   ];
 }
 
