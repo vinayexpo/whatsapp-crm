@@ -296,7 +296,7 @@ export function ChatWindow({
         />
       )}
 
-      {supportsTranslation && <InboxLanguageControls key={conversation.id} conversationId={conversation.id} draft={draft} onInsert={setDraft} readingLanguage={agentLanguage} onAgentLanguage={setAgentLanguage} />}
+      {supportsTranslation && <InboxLanguageControls key={`language-${conversation.id}`} conversationId={conversation.id} draft={draft} onInsert={setDraft} readingLanguage={agentLanguage} onAgentLanguage={setAgentLanguage} />}
       <ProductivityTools key={`tools-${conversation.id}`} conversationId={conversation.id} contactId={contact.id} contactName={contact.name} draft={draft} onInsert={setDraft} />
       <TeamCollaboration key={conversation.id} conversationId={conversation.id} draft={draft} teamMembers={teamMembers} />
       <Box ref={scrollRef} className={styles.messages} onScroll={handleScroll}>
