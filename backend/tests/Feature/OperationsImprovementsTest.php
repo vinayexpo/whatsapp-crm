@@ -260,3 +260,20 @@ it('explains undeliverable recipients and keeps opt-outs and campaign stops bloc
     $this->postJson('/api/v1/operations/failures/retry', ['recipients' => [$r->uuid]])->assertUnprocessable();
     Queue::assertNotPushed(SendCampaignMessage::class);
 });
+
+it('reports overlapping automation and chatbot replies without executing either', function () {
+    Queue::fake();
+    $flow = new AutomationFlow(['name' => 'Keyword reply', 'status' => 'active', 'trigger' => ['type' => 'keyword', 'keyword' => 'hello', 'channel' => 'whatsapp'], 'actions' => [['type' => 'send-message', 'value' => 'Hello!']]]);
+    $flow->company_id = $this->company->id;
+    $flow->save();
+    $bot = new Chatbot(['name' => 'Support chatbot', 'status' => 'active', 'channels' => ['whatsapp']]);
+    $bot->company_id = $this->company->id;
+    $bot->save();
+    $this->actingAs($this->admin)->postJson('/api/v1/operations/workflows/conflicts', [
+        'conversationId' => $this->conversation->uuid, 'message' => 'Hello',
+    ])->assertOk()->assertJsonPath('data.overlap', true)
+        ->assertJsonPath('data.candidates.0.name', 'Keyword reply')
+        ->assertJsonPath('data.candidates.1.name', 'Support chatbot');
+    Queue::assertNothingPushed();
+    expect(Message::count())->toBe(0);
+});

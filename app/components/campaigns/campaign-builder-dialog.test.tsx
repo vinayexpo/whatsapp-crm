@@ -110,3 +110,30 @@ it("selects a dynamic segment without requiring a tag or phonebook", async () =>
   fireEvent.click(await screen.findByRole("option",{name:"Interested leads (4)"}));
   expect(screen.getByText(/4 contacts match this segment/)).toBeTruthy();
 });
+
+it("requires a current audience check before submitting and reruns it after an exclusion", async () => {
+  const onCreate = vi.fn();
+  apiRequest.mockImplementation(async (path: string, options?: RequestInit) => {
+    if (path !== "/api/v1/campaigns/preflight") return { data: [] };
+    const excluded = JSON.parse(String(options?.body)).excludedContacts as string[];
+    return { data: {
+      counts: { eligible: 1, duplicate: excluded.length ? 0 : 1, excluded: excluded.length },
+      rows: [{ id: "duplicate-1", name: "Duplicate contact", language: null, reason: excluded.length ? "excluded" : "duplicate", template: null }],
+    } };
+  });
+  render(<CampaignBuilderDialog open onClose={vi.fn()} onCreate={onCreate} contacts={[]} apiConnections={[]} />);
+  fireEvent.change(screen.getByLabelText("Campaign name"), { target: { value: "Test campaign" } });
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.change(screen.getByLabelText("Message content"), { target: { value: "Hello" } });
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  const send = screen.getByRole("button", { name: "Send Broadcast" }) as HTMLButtonElement;
+  expect(send.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Check audience" }));
+  await screen.findByText(/Duplicate contact/);
+  fireEvent.click(screen.getByRole("button", { name: /^Exclude$/ }));
+  expect(send.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Check audience" }));
+  await screen.findByRole("button", { name: "Restore" });
+  fireEvent.click(send);
+  expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ preflightEnabled: true, excludedContacts: ["duplicate-1"] }));
+});

@@ -1,3 +1,4 @@
+import Button from "@mui/material/Button";
 import { InboxLanguageControls, MessageTranslation } from "./conversation-language";
 import { ProductivityTools } from "./productivity-tools";
 import { TeamCollaboration } from "./team-collaboration";
@@ -305,7 +306,11 @@ export function ChatWindow({
             <CircularProgress size={18} />
           </Stack>
         )}
-        {messages.map((message) => (
+        {messages.map((message) => {
+          const unsupported = conversation.channel === "whatsapp" && message.direction === "inbound"
+            && /^Unsupported message type \([^)]*\).*WhatsApp Cloud API\.$/s.test(message.text ?? "");
+
+          return (
           <Box
             key={message.id}
             className={classNames(styles.messageRow, {
@@ -406,7 +411,12 @@ export function ChatWindow({
               <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>
                 <WhatsappText text={message.text} />
               </Typography>
-              {supportsTranslation && message.direction === "inbound" && message.text?.trim() && (
+              {unsupported && (
+                <Button size="small" onClick={() => setDraft("Could you resend that as text, a photo, or a document? I couldn't open the original message.")}>
+                  Draft resend request
+                </Button>
+              )}
+              {!unsupported && supportsTranslation && message.direction === "inbound" && message.text?.trim() && (
                 <MessageTranslation key={agentLanguage} conversationId={conversation.id} messageId={message.id} target={agentLanguage} />
               )}
               <Stack direction="row" sx={{ alignItems: "center", justifyContent: "flex-end", gap: 0.4, mt: 0.5 }}>
@@ -430,7 +440,8 @@ export function ChatWindow({
               </Stack>
             </Paper>
           </Box>
-        ))}
+          );
+        })}
       </Box>
 
       <Box className={styles.composer}>

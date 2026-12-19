@@ -20,7 +20,7 @@ class Campaign extends Model
         'audience_tag', 'phonebook_folder_id', 'customer_segment_id',
         'recipient_count', 'delivered_count', 'read_count', 'replied_count',
         'scheduled_at', 'dispatched_at',
-        'whatsapp_template_id', 'template_variables', 'voice_agent_id', 'whatsapp_call_flow_id',
+        'whatsapp_template_id', 'template_variables', 'audience_checks', 'voice_agent_id', 'whatsapp_call_flow_id',
     ];
 
     protected function casts(): array
@@ -33,6 +33,7 @@ class Campaign extends Model
             'scheduled_at' => 'datetime',
             'dispatched_at' => 'datetime',
             'template_variables' => 'array',
+            'audience_checks' => 'array',
         ];
     }
 

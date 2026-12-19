@@ -251,3 +251,46 @@ it('rejects occupied appointment slots even for a different signed-in company', 
     $this->actingAs($foreign)->postJson('/api/appointment/'.$token, ['action' => 'reschedule', 'startsAt' => $slots[0]['startsAt']])->assertConflict();
     expect($appointment->fresh()->starts_at->equalTo($appointment->starts_at))->toBeTrue();
 });
+
+it('previews and dispatches one approved language version per eligible destination', function () {
+    Queue::fake();
+    $company = $this->company->id;
+    $base = WhatsappTemplate::factory()->create(['company_id' => $company, 'category' => 'marketing', 'status' => 'approved', 'language' => 'en_US', 'body' => 'Hello {{1}}', 'variables' => ['1'], 'components' => []]);
+    $telugu = WhatsappTemplate::factory()->create(['api_connection_id' => $base->api_connection_id, 'company_id' => $company, 'category' => 'marketing', 'status' => 'approved', 'language' => 'te', 'body' => 'Namaskaram {{1}}', 'variables' => ['1'], 'components' => []]);
+    $segment = CustomerSegment::create(['company_id' => $company, 'name' => 'All WhatsApp', 'rules' => [['field' => 'channel', 'value' => 'whatsapp']]]);
+    $this->contact->forceFill(['preferred_language' => 'te'])->save();
+    $duplicate = Contact::factory()->create(['company_id' => $company, 'channel' => 'whatsapp', 'phone' => $this->contact->phone, 'handle' => '919999999993']);
+    $fallback = Contact::factory()->create(['company_id' => $company, 'channel' => 'whatsapp', 'phone' => '919999999994', 'handle' => '919999999994']);
+    Contact::factory()->create(['company_id' => $company, 'channel' => 'whatsapp', 'phone' => '919999999995', 'handle' => '919999999995', 'marketing_opted_out_at' => now()]);
+    $payload = ['name' => 'Multilingual', 'channel' => 'whatsapp', 'message' => 'Hello', 'segmentId' => $segment->uuid,
+        'templateId' => $base->uuid, 'languageTemplates' => ['te' => $telugu->uuid], 'templateVariables' => ['1' => 'Customer']];
+    $this->actingAs($this->admin)->postJson('/api/v1/campaigns/preflight', $payload)
+        ->assertOk()->assertJsonPath('data.counts.eligible', 1)->assertJsonPath('data.counts.duplicate', 1)
+        ->assertJsonPath('data.counts.missing_language', 1)->assertJsonPath('data.counts.opted_out', 1);
+    $this->postJson('/api/v1/campaigns/preflight', [...$payload, 'languageFallback' => true, 'templateVariables' => []])
+        ->assertOk()->assertJsonPath('data.counts.missing_values', 3);
+    $this->postJson('/api/v1/campaigns/preflight', [...$payload, 'languageFallback' => true, 'excludedContacts' => [$fallback->uuid]])
+        ->assertOk()->assertJsonPath('data.counts.excluded', 1);
+    $this->postJson('/api/v1/campaigns', [...$payload, 'preflightEnabled' => true, 'languageFallback' => true])->assertCreated();
+    $this->artisan('campaigns:dispatch')->assertSuccessful();
+    expect((int) CampaignRecipient::where('contact_id', $this->contact->id)->value('selected_template_id'))->toBe($telugu->id)
+        ->and((int) CampaignRecipient::where('contact_id', $fallback->id)->value('selected_template_id'))->toBe($base->id)
+        ->and(CampaignRecipient::where('contact_id', $duplicate->id)->value('status'))->toBe('failed');
+    Queue::assertPushed(SendCampaignMessage::class, 2);
+});
+
+it('does not send plain text when a reviewed template is deleted before dispatch', function () {
+    Queue::fake();
+    $base = WhatsappTemplate::factory()->create(['company_id' => $this->company->id, 'category' => 'utility', 'status' => 'approved']);
+    $segment = CustomerSegment::create(['company_id' => $this->company->id, 'name' => 'WhatsApp', 'rules' => [['field' => 'channel', 'value' => 'whatsapp']]]);
+    Message::factory()->create(['conversation_id' => $this->conversation->id, 'direction' => 'inbound', 'sent_at' => now()]);
+    $this->actingAs($this->admin)->postJson('/api/v1/campaigns', [
+        'name' => 'Reviewed template', 'channel' => 'whatsapp', 'message' => 'Original body',
+        'segmentId' => $segment->uuid, 'templateId' => $base->uuid, 'templateVariables' => ['1' => 'Customer', '2' => '123'],
+        'preflightEnabled' => true,
+    ])->assertCreated();
+    $base->delete();
+    $this->artisan('campaigns:dispatch')->assertSuccessful();
+    expect(CampaignRecipient::firstOrFail()->failure_reason)->toContain('template unavailable');
+    Queue::assertNotPushed(SendCampaignMessage::class);
+});

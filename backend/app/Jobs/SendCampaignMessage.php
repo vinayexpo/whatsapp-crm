@@ -85,7 +85,16 @@ class SendCampaignMessage implements ShouldBeUnique, ShouldQueue
 
             return;
         }
-        if (app(MarketingConsent::class)->suppressed($contact) && (! $campaign->whatsappTemplate || strtolower($campaign->whatsappTemplate->category) === 'marketing')) {
+        $template = $recipient->selected_template_id
+            ? WhatsappTemplate::where('company_id', $campaign->company_id)->find($recipient->selected_template_id)
+            : $campaign->whatsappTemplate;
+        if (($recipient->selected_template_id || ! empty($campaign->audience_checks['requiresTemplate']) || ! empty($campaign->audience_checks['templates']))
+            && (! $recipient->selected_template_id || ! $template || strtolower($template->status) !== 'approved')) {
+            $recipient->update(['status' => 'failed', 'failure_reason' => 'The selected campaign template is no longer approved or available.']);
+
+            return;
+        }
+        if (app(MarketingConsent::class)->suppressed($contact) && (! $template || strtolower($template->category) === 'marketing')) {
             $recipient->update(['status' => 'failed', 'failure_reason' => 'Suppressed: recipient opted out of marketing.']);
 
             return;
@@ -132,7 +141,6 @@ class SendCampaignMessage implements ShouldBeUnique, ShouldQueue
 
         $lastInboundAt = $conversation->messages()->where('direction', 'inbound')->max('sent_at');
         $outsideWindow = ! $lastInboundAt || now()->diffInHours($lastInboundAt, absolute: true) >= 24;
-        $template = $campaign->whatsappTemplate;
 
         if ($outsideWindow && (! $template || $template->status !== 'approved')) {
             $recipient->update([

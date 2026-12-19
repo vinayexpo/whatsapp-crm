@@ -8,11 +8,9 @@ use App\Jobs\SendCampaignMessage;
 use App\Models\ActivityLog;
 use App\Models\Campaign;
 use App\Models\CampaignRecipient;
-use App\Models\Contact;
-use App\Models\CustomerSegment;
 use App\Models\User;
+use App\Services\Campaigns\CampaignPreflight;
 use App\Services\Notifications\NotificationDispatchService;
-use App\Services\Productivity\SegmentAudience;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -46,56 +44,49 @@ class DispatchCampaigns extends Command
 
     private function dispatchCampaign(Campaign $campaign): void
     {
-        $isCallCampaign = $campaign->voice_agent_id || $campaign->whatsapp_call_flow_id;
+        $planner = app(CampaignPreflight::class);
+        $audience = $planner->audience($campaign);
+        if (! $audience) {
+            $campaign->update(['status' => 'failed']);
 
-        $contacts = $campaign->phonebook_folder_id
-            ? $campaign->phonebookFolder->contacts()->where('contacts.company_id', $campaign->company_id)
-                ->when(! $isCallCampaign && $campaign->channel !== 'both', fn ($q) => $q->where('channel', $campaign->channel))
-
-            : Contact::query()->where('company_id', $campaign->company_id)
-                ->whereHas('tags', fn ($q) => $q->where('name', $campaign->audience_tag))
-                ->when(! $isCallCampaign && $campaign->channel !== 'both', fn ($q) => $q->where('channel', $campaign->channel));
-
-        if ($campaign->customer_segment_id) {
-            $segment = CustomerSegment::where('company_id', $campaign->company_id)->find($campaign->customer_segment_id);
-            if (! $segment) {
-                $campaign->update(['status' => 'failed']);
-
-                return;
-            }
-            $contacts = app(SegmentAudience::class)->query($segment)->when(! $isCallCampaign && $campaign->channel !== 'both', fn ($q) => $q->where('channel', $campaign->channel));
+            return;
         }
-        $recipientCount = $contacts->count();
-        $contacts->chunkById(500, function ($batch) use ($campaign) {
-            $recipientIds = [];
 
-            foreach ($batch as $contact) {
-                $recipient = CampaignRecipient::query()->firstOrCreate(
-                    ['campaign_id' => $campaign->id, 'contact_id' => $contact->id],
-                    [
-                        'idempotency_key' => "campaign:{$campaign->id}:contact:{$contact->id}:".Str::uuid(),
-                        'status' => 'pending',
-                    ]
-                );
-
-                if ($recipient->status === 'pending') {
-                    $recipientIds[] = $recipient->id;
-                }
+        $contacts = $audience->orderBy('contacts.id')->lazy(500);
+        $decisions = $campaign->audience_checks !== null
+            ? $planner->decisions($campaign, $contacts)
+            : $contacts->map(fn ($contact) => [$contact, null, null]);
+        $recipientCount = 0;
+        $campaign->update(['status' => 'active']);
+        foreach ($decisions as [$contact, $reason, $template]) {
+            $recipientCount++;
+            $recipient = CampaignRecipient::firstOrCreate(
+                ['campaign_id' => $campaign->id, 'contact_id' => $contact->id],
+                [
+                    'idempotency_key' => "campaign:{$campaign->id}:contact:{$contact->id}:".Str::uuid(),
+                    'status' => $reason ? 'failed' : 'pending',
+                    'failure_reason' => $reason ? 'Preflight: '.str_replace('_', ' ', $reason).'.' : null,
+                ],
+            );
+            if ($recipient->status !== 'pending') {
+                continue;
             }
+            if ($reason) {
+                $recipient->update(['status' => 'failed', 'failure_reason' => 'Preflight: '.str_replace('_', ' ', $reason).'.']);
 
-            $campaign->update(['status' => 'active']);
-
-            foreach ($recipientIds as $recipientId) {
-                if ($campaign->voice_agent_id) {
-                    InitiateOutboundVoiceCall::dispatch($recipientId, $campaign->voice_agent_id);
-                } elseif ($campaign->whatsapp_call_flow_id) {
-                    InitiateOutboundWhatsappCall::dispatch($recipientId, $campaign->whatsapp_call_flow_id);
-                } else {
-                    SendCampaignMessage::dispatch($recipientId);
-                }
+                continue;
             }
-
-        }, 'contacts.id', 'id');
+            if ($template) {
+                $recipient->forceFill(['selected_template_id' => $template->id])->save();
+            }
+            if ($campaign->voice_agent_id) {
+                InitiateOutboundVoiceCall::dispatch($recipient->id, $campaign->voice_agent_id);
+            } elseif ($campaign->whatsapp_call_flow_id) {
+                InitiateOutboundWhatsappCall::dispatch($recipient->id, $campaign->whatsapp_call_flow_id);
+            } else {
+                SendCampaignMessage::dispatch($recipient->id);
+            }
+        }
         $campaign->update(['status' => 'active', 'recipient_count' => $recipientCount, 'dispatched_at' => now()]);
 
         // Completion is reconciled after recipients leave pending, not when queued.

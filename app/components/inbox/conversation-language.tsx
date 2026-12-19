@@ -10,6 +10,27 @@ const settingsPath = "/api/v1/language/settings";
 
 export function CompanyLanguageSettings() {
   const settings = useRemote<{ enabled: boolean }>(settingsPath);
+  const [scenario, setScenario] = useState("telugu");
+  const [quality, setQuality] = useState<{message: string; reply: string; checks: Record<string, boolean | null>} | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [qualityError, setQualityError] = useState("");
+
+  async function runQualityCheck() {
+    setChecking(true);
+    setQuality(null);
+    setQualityError("");
+    try {
+      const response = await apiRequest<{data: NonNullable<typeof quality>}>("/api/v1/language/quality", {
+        method: "POST", body: JSON.stringify({ scenario }),
+      });
+      setQuality(response.data);
+    } catch (failure) {
+      setQualityError(failure instanceof Error ? failure.message : "Could not run the language check.");
+    } finally {
+      setChecking(false);
+    }
+  }
+
   if (!settings.data) return <Loading error={settings.error} retry={settings.load} />;
 
   return (
@@ -28,6 +49,25 @@ export function CompanyLanguageSettings() {
       >
         {settings.data.enabled ? "Turn off language matching" : "Turn on language matching"}
       </Button>
+      <Typography variant="h6">Test multilingual replies</Typography>
+      <Typography variant="body2" color="text.secondary">
+        Run a sample with your configured AI provider. The test checks the reply language, name, INR 3500 price,
+        18 March 2027 date, and whether it correctly leaves the booking unconfirmed. Review the result before enabling language matching.
+      </Typography>
+      <TextField select label="Sample language" value={scenario} disabled={checking} onChange={event => { setScenario(event.target.value); setQuality(null); }}>
+        <MenuItem value="telugu">Telugu</MenuItem>
+        <MenuItem value="hindi">Hindi</MenuItem>
+        <MenuItem value="mixed">Mixed Telugu and English</MenuItem>
+      </TextField>
+      <Button variant="outlined" disabled={checking} onClick={runQualityCheck}>{checking ? "Testing?" : "Run AI quality check"}</Button>
+      {qualityError && <Alert severity="error">{qualityError}</Alert>}
+      {quality && <Stack spacing={1} aria-live="polite">
+        <Typography variant="body2" dir="auto">Sample: {quality.message}</Typography>
+        <Typography variant="body2" dir="auto">Reply: {quality.reply}</Typography>
+        {Object.entries(quality.checks).map(([key, value]) =>
+          <Typography key={key} variant="body2">{key}: {value === null ? "Review manually" : value ? "Passed" : "Needs review"}</Typography>)}
+        <Typography variant="caption" color="text.secondary">These automated checks use sample data and can miss errors. Verify the reply yourself.</Typography>
+      </Stack>}
     </Stack>
   );
 }

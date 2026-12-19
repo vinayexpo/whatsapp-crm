@@ -5,6 +5,9 @@ namespace App\Services\Operations;
 use App\Models\AutomationFlow;
 use App\Models\ChatMenuFlow;
 use App\Models\Conversation;
+use App\Models\Chatbot;
+use App\Models\DripSequence;
+use App\Services\Messaging\MarketingConsent;
 use App\Services\Messaging\AutomationConditions;
 use Illuminate\Support\Facades\DB;
 
@@ -75,6 +78,48 @@ class WorkflowHistory
         $matched = $channel && $trigger && ! in_array(false, array_column($checks, 'matched'), true);
 
         return ['matched' => $matched, 'status' => $flow->status, 'triggerMatched' => $channel && $trigger, 'conditions' => $checks, 'steps' => array_map(fn ($a) => ['type' => $a['type'] ?? 'unknown', 'value' => $a['value'] ?? null, 'wouldRun' => $matched], $flow->actions ?? []), 'note' => in_array($type, ['comment-received', 'story-mention', 'no-reply'], true) ? 'This trigger needs its real event; a message preview does not simulate it.' : 'Preview only. No actions were executed. Draft and paused flows do not execute live.'];
+    }
+
+    public function overlaps(Conversation $conversation, string $message, bool $newContact): array
+    {
+        $company = $conversation->company_id;
+        $candidates = [];
+        foreach (AutomationFlow::where('company_id', $company)->where('status', 'active')->cursor() as $flow) {
+            $preview = $this->preview($flow, $conversation, $message, $newContact);
+            $replies = collect($preview['steps'])->contains(fn ($step) => in_array($step['type'], ['send-message', 'ai-reply', 'send-whatsapp-flow'], true));
+            if ($preview['matched'] && $replies) {
+                $candidates[] = ['kind' => 'Automation', 'name' => $flow->name, 'detail' => 'Trigger and contact conditions match and the flow has a reply action.'];
+            }
+        }
+        foreach (ChatMenuFlow::where('company_id', $company)->where('status', 'active')->whereIn('channel', [$conversation->channel, 'both'])->cursor() as $menu) {
+            if ($conversation->channel === 'whatsapp' && $this->preview($menu, $conversation, $message)['matched']) {
+                $candidates[] = ['kind' => 'Chat menu', 'name' => $menu->name, 'detail' => 'The menu entry keyword matches.'];
+            }
+        }
+        if (in_array($conversation->channel, ['whatsapp', 'instagram'], true)) {
+            $bots = Chatbot::where('company_id', $company)->where('status', 'active')->whereJsonContains('channels', $conversation->channel);
+            $bot = $conversation->api_connection_id
+                ? (clone $bots)->where('api_connection_id', $conversation->api_connection_id)->first()
+                : null;
+            $bot ??= $bots->whereNull('api_connection_id')->first();
+            if ($bot) {
+                $candidates[] = ['kind' => 'AI chatbot', 'name' => $bot->name, 'detail' => 'An active chatbot covers this channel and account. A recorded reply to this message can suppress it.'];
+            }
+        }
+        if ($conversation->channel === 'whatsapp' && $conversation->contact?->marketing_consented_at
+            && ! app(MarketingConsent::class)->suppressed($conversation->contact)) {
+            foreach (DripSequence::where('company_id', $company)->where('status', 'active')->whereNotNull('keyword')->cursor() as $sequence) {
+                if (strcasecmp(trim($sequence->keyword), trim($message)) === 0) {
+                    $candidates[] = ['kind' => 'Drip sequence', 'name' => $sequence->name, 'detail' => 'Exact keyword and marketing consent match. This enrolls the customer for a later send.'];
+                }
+            }
+        }
+
+        return [
+            'candidates' => $candidates,
+            'overlap' => count($candidates) > 1,
+            'priority' => 'On WhatsApp, an active chat menu can handle the message before automation and chatbot jobs are queued. A chatbot skips its reply if another reply is already recorded. Automation and chatbot jobs are scheduled separately, so overlapping rules can race. Drip enrollment runs independently and schedules later sends.',
+        ];
     }
 
     public function execute(AutomationFlow|ChatMenuFlow $flow, ?Conversation $conversation, callable $actions, ?array $steps = null): void

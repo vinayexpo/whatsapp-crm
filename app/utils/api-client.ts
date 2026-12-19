@@ -585,6 +585,10 @@ async function createCampaign(campaign: {
   scheduledAt?: string | null;
   templateId?: string | null;
   templateVariables?: Record<string, string> | null;
+  preflightEnabled?: boolean;
+  languageTemplates?: Record<string, string>;
+  languageFallback?: boolean;
+  excludedContacts?: string[];
   voiceAgentId?: string | null;
   whatsappCallFlowId?: string | null;
 }): Promise<Campaign> {
@@ -600,6 +604,10 @@ async function createCampaign(campaign: {
     if (campaign.phonebookFolderId) formData.append("phonebookFolderId", campaign.phonebookFolderId);
     if (campaign.scheduledAt) formData.append("scheduledAt", campaign.scheduledAt);
     if (campaign.templateId) formData.append("templateId", campaign.templateId);
+    if (campaign.preflightEnabled) formData.append("preflightEnabled", "1");
+    if (campaign.languageFallback) formData.append("languageFallback", "1");
+    Object.entries(campaign.languageTemplates ?? {}).forEach(([language, id]) => formData.append(`languageTemplates[${language}]`, id));
+    campaign.excludedContacts?.forEach(id => formData.append("excludedContacts[]", id));
     if (campaign.templateVariables) {
       Object.entries(campaign.templateVariables).forEach(([key, value]) => {
         formData.append(`templateVariables[${key}]`, value);

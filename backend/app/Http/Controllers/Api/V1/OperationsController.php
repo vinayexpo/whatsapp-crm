@@ -75,6 +75,15 @@ class OperationsController extends Controller
         return response()->json(['data' => ['flows' => AutomationFlow::where('company_id', $id)->get(['uuid', 'name', 'status'])->map(fn ($f) => [...$f->toArray(), 'kind' => 'automation'])->concat(ChatMenuFlow::where('company_id', $id)->get(['uuid', 'name', 'status'])->map(fn ($f) => [...$f->toArray(), 'kind' => 'menu'])), 'conversations' => Conversation::where('company_id', $id)->with('contact:id,name')->latest('last_message_at')->limit(100)->get()->map(fn ($c) => ['id' => $c->uuid, 'name' => $c->contact?->name ?? 'Conversation'])]]);
     }
 
+    public function workflowConflicts(Request $request, WorkflowHistory $history)
+    {
+        $company = $this->company($request);
+        $data = $request->validate(['conversationId' => 'required|uuid', 'message' => 'required|string|max:4000', 'newContact' => 'sometimes|boolean']);
+        $conversation = Conversation::where('company_id', $company)->where('uuid', $data['conversationId'])->firstOrFail();
+
+        return response()->json(['data' => $history->overlaps($conversation, $data['message'], $data['newContact'] ?? false)]);
+    }
+
     public function history(Request $r, AutomationFlow $automationFlow)
     {
         abort_unless($automationFlow->company_id === $this->company($r), 404);
@@ -89,7 +98,7 @@ class OperationsController extends Controller
         $d = $r->validate(['conversationId' => 'required|uuid', 'message' => 'required|string|max:4000', 'newContact' => 'sometimes|boolean']);
         $c = Conversation::where('company_id', $id)->where('uuid', $d['conversationId'])->firstOrFail();
 
-        return response()->json(['data' => $history->preview($automationFlow, $c, $d['message'], $d['newContact'] ?? false)]);
+        return response()->json(['data' => [...$history->preview($automationFlow, $c, $d['message'], $d['newContact'] ?? false), 'conflicts' => $history->overlaps($c, $d['message'], $d['newContact'] ?? false)]]);
     }
 
     public function restore(Request $r, AutomationFlow $automationFlow, int $revision)
@@ -122,7 +131,7 @@ class OperationsController extends Controller
         $d = $r->validate(['conversationId' => 'required|uuid', 'message' => 'required|string|max:4000']);
         $c = Conversation::where('company_id', $id)->where('uuid', $d['conversationId'])->firstOrFail();
 
-        return response()->json(['data' => $history->preview($chatMenuFlow, $c, $d['message'])]);
+        return response()->json(['data' => [...$history->preview($chatMenuFlow, $c, $d['message']), 'conflicts' => $history->overlaps($c, $d['message'], false)]]);
     }
 
     public function menuRestore(Request $r, ChatMenuFlow $chatMenuFlow, int $revision)

@@ -728,7 +728,7 @@ export function CrmStoreProvider({ children }: { children: ReactNode }) {
       voiceAgentId?: string | null;
       whatsappCallFlowId?: string | null;
     }) => {
-      apiClient.createCampaign(campaign).then((created) => {
+      return apiClient.createCampaign(campaign).then((created) => {
         setAllCampaigns((prev) => [created, ...prev]);
         if (campaignsPagination.currentPage === 1) {
           setCampaigns((prev) => [created, ...prev].slice(0, campaignsPagination.perPage || undefined));

@@ -15,6 +15,7 @@ use App\Models\VoiceAgent;
 use App\Models\WhatsappCallFlow;
 use App\Models\WhatsappTemplate;
 use App\Services\Productivity\SegmentAudience;
+use App\Services\Campaigns\CampaignPreflight;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -117,11 +118,59 @@ class CampaignController extends Controller
         ]);
     }
 
+    public function preflight(Request $request, CampaignPreflight $planner): JsonResponse
+    {
+        $this->authorize('create', Campaign::class);
+        $companyId = $request->user()->company_id;
+        $data = $request->validate([
+            ...CampaignPreflight::RULES,
+            'issuePage' => 'sometimes|integer|min:1|max:100000',
+            'channel' => 'required|in:whatsapp,instagram,both',
+            'audienceTag' => 'nullable|string|max:255',
+            'phonebookFolderId' => 'nullable|uuid',
+            'segmentId' => 'nullable|uuid',
+            'templateId' => 'nullable|uuid',
+            'templateVariables' => 'nullable|array|max:100',
+            'templateVariables.*' => 'nullable|string|max:2000',
+        ]);
+        abort_unless(count(array_filter([$data['audienceTag'] ?? null, $data['phonebookFolderId'] ?? null, $data['segmentId'] ?? null])) === 1, 422, 'Choose exactly one audience.');
+        $base = empty($data['templateId']) ? null : WhatsappTemplate::where('company_id', $companyId)->where('uuid', $data['templateId'])->firstOrFail();
+        $folder = empty($data['phonebookFolderId']) ? null : PhonebookFolder::where('company_id', $companyId)->where('uuid', $data['phonebookFolderId'])->firstOrFail();
+        $segment = empty($data['segmentId']) ? null : CustomerSegment::where('company_id', $companyId)->where('uuid', $data['segmentId'])->firstOrFail();
+        $campaign = new Campaign([
+            'channel' => $data['channel'],
+            'audience_tag' => $data['audienceTag'] ?? null,
+            'phonebook_folder_id' => $folder?->id,
+            'customer_segment_id' => $segment?->id,
+            'template_variables' => $data['templateVariables'] ?? [],
+            'audience_checks' => $planner->configure($companyId, $data, $base),
+        ]);
+        $campaign->company_id = $companyId;
+        $campaign->setRelation('whatsappTemplate', $base);
+        $audience = $planner->audience($campaign);
+        abort_unless($audience, 422, 'This audience is no longer available.');
+        $counts = array_fill_keys(['total', 'eligible', 'fallback', 'opted_out', 'duplicate', 'missing_values', 'missing_language', 'missing_destination', 'template_unavailable', 'outside_window', 'excluded'], 0);
+        $rows = [];
+        $issuePage = (int) ($data['issuePage'] ?? 1);
+        $issueCount = 0;
+        foreach ($planner->decisions($campaign, $audience->orderBy('contacts.id')->lazy(500)) as [$contact, $reason, $template, $fallback]) {
+            $counts['total']++;
+            $counts[$reason ?? 'eligible']++;
+            $counts['fallback'] += (int) $fallback;
+            if (($reason || $fallback) && ++$issueCount > ($issuePage - 1) * 50 && count($rows) < 50) {
+                $rows[] = ['id' => $contact->uuid, 'name' => $contact->name, 'language' => $contact->preferred_language, 'reason' => $reason ?? 'fallback', 'template' => $template?->name];
+            }
+        }
+
+        return response()->json(['data' => ['counts' => $counts, 'rows' => $rows, 'issuePage' => $issuePage, 'issuePages' => max(1, (int) ceil($issueCount / 50))]]);
+    }
+
     public function store(Request $request): JsonResponse
     {
         $this->authorize('create', Campaign::class);
 
         $data = $request->validate([
+            ...CampaignPreflight::RULES,
             'name' => ['required', 'string', 'max:255'],
             'channel' => ['required_without_all:voiceAgentId,whatsappCallFlowId', 'nullable', 'in:whatsapp,instagram,both'],
             'message' => ['required_without_all:voiceAgentId,whatsappCallFlowId', 'nullable', 'string'],
@@ -237,6 +286,9 @@ class CampaignController extends Controller
             $recipientCount = app(SegmentAudience::class)->query($segment)->when(! $isCallCampaign && ($data['channel'] ?? 'whatsapp') !== 'both', fn ($q) => $q->where('channel', $data['channel'] ?? 'whatsapp'))->count();
         }
 
+        $checks = ! $isCallCampaign && (! empty($data['preflightEnabled']) || ! empty($data['languageTemplates']))
+            ? app(CampaignPreflight::class)->configure($request->user()->company_id, $data, $template)
+            : null;
         $isImmediate = empty($data['scheduledAt']);
 
         $campaign = Campaign::query()->create([
@@ -255,6 +307,7 @@ class CampaignController extends Controller
             'replied_count' => 0,
             'scheduled_at' => $isImmediate ? now() : $data['scheduledAt'],
             'whatsapp_template_id' => $template?->id,
+            'audience_checks' => $checks,
             'template_variables' => $template ? ($data['templateVariables'] ?? []) : null,
             'voice_agent_id' => $voiceAgent?->id,
             'whatsapp_call_flow_id' => $whatsappCallFlow?->id,

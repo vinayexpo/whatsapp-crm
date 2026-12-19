@@ -1,3 +1,4 @@
+import { CampaignCheckPanel, LanguageTemplateMap, type CampaignCheck } from "./campaign-preflight";
 import { apiRequest } from "~/utils/api-client";
 import { useEffect, useMemo, useState } from "react";
 import Dialog from "@mui/material/Dialog";
@@ -56,9 +57,13 @@ interface CampaignBuilderDialogProps {
     scheduledAt?: string | null;
     templateId?: string | null;
     templateVariables?: Record<string, string> | null;
+    preflightEnabled?: boolean;
+    languageTemplates?: Record<string, string>;
+    languageFallback?: boolean;
+    excludedContacts?: string[];
     voiceAgentId?: string | null;
     whatsappCallFlowId?: string | null;
-  }) => void;
+  }) => void | Promise<void>;
   contacts: Contact[];
   apiConnections: ApiConnection[];
 }
@@ -98,6 +103,13 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
   const [templatesLoading, setTemplatesLoading] = useState(false);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
   const [templateVariableValues, setTemplateVariableValues] = useState<Record<string, string>>({});
+  const [languageTemplates, setLanguageTemplates] = useState<Record<string, string>>({});
+  const [languageFallback, setLanguageFallback] = useState(false);
+  const [excludedContacts, setExcludedContacts] = useState<string[]>([]);
+  const [check, setCheck] = useState<{ signature: string; result: CampaignCheck } | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [checkError, setCheckError] = useState("");
   const [sendOption, setSendOption] = useState<"now" | "schedule">("now");
   const [scheduledAt, setScheduledAt] = useState<Dayjs | null>(dayjs().add(1, "day").hour(9).minute(0));
 
@@ -232,30 +244,80 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
     setSelectedTemplateId("");
     setTemplateVariableValues({});
     setSendOption("now");
+    setLanguageTemplates({});
+    setLanguageFallback(false);
+    setExcludedContacts([]);
+    setCheck(null);
+    setCheckError("");
     onClose();
   }
 
-  function handleCreate() {
+  const checkPayload = {
+    channel,
+    audienceTag: audienceMode === "tag" ? audienceTag : null,
+    phonebookFolderId: audienceMode === "folder" ? phonebookFolderId : null,
+    segmentId: audienceMode === "segment" ? segmentId : null,
+    templateId: messageMode === "template" ? (selectedTemplate?.id ?? null) : null,
+    templateVariables: messageMode === "template" ? templateVariableValues : null,
+    languageTemplates: channel === "whatsapp" && messageMode === "template" ? languageTemplates : {},
+    languageFallback,
+    excludedContacts,
+  };
+  const signature = JSON.stringify(checkPayload);
+  const result = check?.signature === signature ? check.result : null;
+
+  async function checkAudience(issuePage = 1) {
+    setChecking(true);
+    setCheckError("");
+    setCheck(null);
+    try {
+      const response = await apiRequest<{ data: CampaignCheck }>("/api/v1/campaigns/preflight", {
+        method: "POST",
+        body: JSON.stringify({ ...checkPayload, issuePage }),
+      });
+      setCheck({ signature, result: response.data });
+    } catch (error) {
+      setCheckError(error instanceof Error ? error.message : "Could not check this audience.");
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function handleCreate() {
     const effectiveMessage =
       messageMode === "template" && selectedTemplate ? selectedTemplate.body : message.trim();
 
-    onCreate({
-      name: name.trim() || "Untitled Campaign",
-      channel: isCallMode ? undefined : channel,
-      message: isCallMode ? undefined : effectiveMessage,
-      attachmentType: !isCallMode && attachmentEnabled ? attachmentType : null,
-      attachmentUrl: !isCallMode && attachmentEnabled && attachmentSource === "url" ? attachmentUrl.trim() : null,
-      attachmentFile: !isCallMode && attachmentEnabled && attachmentSource === "upload" ? attachmentFile : null,
-      segmentId: audienceMode === "segment" ? segmentId : null,
-      audienceTag: audienceMode === "tag" ? audienceTag : null,
-      phonebookFolderId: audienceMode === "folder" ? phonebookFolderId : null,
-      voiceAgentId: campaignMode === "voiceCall" ? selectedVoiceAgentId : null,
-      whatsappCallFlowId: campaignMode === "whatsappCall" ? selectedCallFlowId : null,
-      scheduledAt: sendOption === "schedule" ? scheduledAt?.toISOString() ?? null : null,
-      templateId: messageMode === "template" ? selectedTemplate?.id ?? null : null,
-      templateVariables: messageMode === "template" ? templateVariableValues : null,
-    });
-    resetAndClose();
+    setCreating(true);
+    setCheckError("");
+    try {
+      await onCreate({
+        name: name.trim() || "Untitled Campaign",
+        channel: isCallMode ? undefined : channel,
+        message: isCallMode ? undefined : effectiveMessage,
+        attachmentType: !isCallMode && attachmentEnabled ? attachmentType : null,
+        attachmentUrl: !isCallMode && attachmentEnabled && attachmentSource === "url" ? attachmentUrl.trim() : null,
+        attachmentFile: !isCallMode && attachmentEnabled && attachmentSource === "upload" ? attachmentFile : null,
+        segmentId: audienceMode === "segment" ? segmentId : null,
+        audienceTag: audienceMode === "tag" ? audienceTag : null,
+        phonebookFolderId: audienceMode === "folder" ? phonebookFolderId : null,
+        voiceAgentId: campaignMode === "voiceCall" ? selectedVoiceAgentId : null,
+        whatsappCallFlowId: campaignMode === "whatsappCall" ? selectedCallFlowId : null,
+        scheduledAt: sendOption === "schedule" ? scheduledAt?.toISOString() ?? null : null,
+        templateId: messageMode === "template" ? selectedTemplate?.id ?? null : null,
+        templateVariables: messageMode === "template" ? templateVariableValues : null,
+        ...(!isCallMode && {
+          preflightEnabled: true,
+          languageTemplates: checkPayload.languageTemplates,
+          languageFallback,
+          excludedContacts,
+        }),
+      });
+      resetAndClose();
+    } catch (error) {
+      setCheckError(error instanceof Error ? error.message : "Could not create the campaign.");
+    } finally {
+      setCreating(false);
+    }
   }
 
   const steps = isCallMode ? STEPS.filter((s) => s !== "Message") : STEPS;
@@ -283,7 +345,7 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
         (attachmentSource === "url" ? attachmentUrl.trim().length > 0 : attachmentFile !== null)));
 
   return (
-    <Dialog open={open} onClose={resetAndClose} maxWidth="sm" fullWidth>
+    <Dialog open={open} onClose={creating ? undefined : resetAndClose} maxWidth="sm" fullWidth>
       <DialogTitle sx={{ fontWeight: 700 }}>Create Broadcast Campaign</DialogTitle>
       <DialogContent>
         <Stepper activeStep={activeStep} sx={{ mb: 3, mt: 1, px: { xs: 0, sm: 1 } }}>
@@ -530,6 +592,8 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
                     value={selectedTemplateId}
                     onChange={(e) => {
                       setSelectedTemplateId(e.target.value);
+                      setLanguageTemplates({});
+                      setLanguageFallback(false);
                       setTemplateVariableValues({});
                     }}
                     fullWidth
@@ -711,6 +775,15 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
               </Stack>
             </Paper>
 
+            {!isCallMode && <>
+              {channel === "whatsapp" && messageMode === "template" && selectedTemplate &&
+                <LanguageTemplateMap base={selectedTemplate} templates={templates} mapping={languageTemplates}
+                  onMapping={setLanguageTemplates} fallback={languageFallback} onFallback={setLanguageFallback} />}
+              <CampaignCheckPanel result={result} error={checkError} busy={checking} onCheck={checkAudience}
+                onExclude={id => setExcludedContacts(current =>
+                  current.includes(id) ? current.filter(value => value !== id) : [...current, id])} />
+            </>}
+            {isCallMode && checkError && <Alert severity="error">{checkError}</Alert>}
             <RadioGroup value={sendOption} onChange={(e) => setSendOption(e.target.value as "now" | "schedule")}>
               <FormControlLabel value="now" control={<Radio />} label="Send immediately" />
               <FormControlLabel value="schedule" control={<Radio />} label="Schedule for later" />
@@ -728,11 +801,11 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
         )}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2.5 }}>
-        <Button onClick={resetAndClose} color="inherit">
+        <Button onClick={resetAndClose} color="inherit" disabled={creating}>
           Cancel
         </Button>
         <Box sx={{ flex: 1 }} />
-        {activeStep > 0 && <Button onClick={() => setActiveStep((s) => s - 1)}>Back</Button>}
+        {activeStep > 0 && <Button disabled={creating} onClick={() => setActiveStep((s) => s - 1)}>Back</Button>}
         {activeStep < steps.length - 1 ? (
           <Button
             variant="contained"
@@ -742,8 +815,8 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
             Next
           </Button>
         ) : (
-          <Button variant="contained" onClick={handleCreate}>
-            {sendOption === "now" ? "Send Broadcast" : "Schedule Broadcast"}
+          <Button variant="contained" onClick={handleCreate} disabled={creating || (!isCallMode && (!result || checking || result.counts.eligible === 0))}>
+            {creating ? "Saving?" : sendOption === "now" ? "Send Broadcast" : "Schedule Broadcast"}
           </Button>
         )}
       </DialogActions>

@@ -9,6 +9,8 @@ use Illuminate\Validation\ValidationException;
 
 class ConversationLanguage
 {
+    public const MATCH_SCRIPT = 'Reply in the language and writing script of the latest substantive customer message, including romanized languages.';
+
     public const LANGUAGES = [
         'en' => 'English', 'te' => 'Telugu', 'hi' => 'Hindi', 'ta' => 'Tamil',
         'kn' => 'Kannada', 'ml' => 'Malayalam', 'mr' => 'Marathi', 'bn' => 'Bengali',
@@ -27,7 +29,7 @@ class ConversationLanguage
 
         $language = self::LANGUAGES[$conversation->contact?->preferred_language] ?? null;
 
-        return ' Reply in the language and writing script of the latest substantive customer message, including romanized languages. '
+        return ' '.self::MATCH_SCRIPT.' '
             .($language ? "For ambiguous messages, prefer {$language}." : 'For ambiguous messages, use the recent customer messages to infer the language.');
     }
 

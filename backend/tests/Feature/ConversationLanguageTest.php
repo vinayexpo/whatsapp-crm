@@ -75,3 +75,26 @@ it('uses the customer language in live campaign segments', function () {
     $this->putJson($this->base.'/language', ['language' => 'te'])->assertOk();
     $this->getJson($url)->assertJsonPath('data.total', 1);
 });
+
+it('checks live model replies using synthetic facts without creating a message', function () {
+    prepareLanguageProvider($this->company);
+    Http::fakeSequence()
+        ->push(['choices' => [['message' => ['content' => 'Asha, INR 3500, 18 March 2027. The booking is provisional.']]]])
+        ->push(['choices' => [['message' => ['content' => '{"language":false,"name":true,"price":true,"date":true,"commitment":true}']]]]);
+    $this->actingAs($this->agent)->postJson('/api/v1/language/quality', ['scenario' => 'mixed'])->assertForbidden();
+    $this->actingAs($this->admin)->postJson('/api/v1/language/quality', ['scenario' => 'mixed'])
+        ->assertOk()->assertJsonPath('data.checks.language', false)->assertJsonPath('data.checks.commitment', true);
+    Http::assertSentCount(2);
+    expect(Message::count())->toBe(0);
+});
+
+it('rejects translation of WhatsApp system placeholders', function () {
+    Http::fake();
+    $this->conversation->update(['channel' => 'whatsapp']);
+    $message = Message::factory()->create([
+        'conversation_id' => $this->conversation->id, 'direction' => 'inbound',
+        'text' => "Unsupported message type (unknown) - its content can't be displayed by the WhatsApp Cloud API.",
+    ]);
+    $this->actingAs($this->agent)->postJson($this->base.'/translate', ['target' => 'en', 'messageId' => $message->uuid])->assertUnprocessable();
+    Http::assertNothingSent();
+});

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Company;
 use App\Models\Conversation;
 use App\Services\Ai\ConversationLanguage;
+use App\Services\Ai\MultilingualQuality;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -49,6 +50,9 @@ class ConversationLanguageController extends Controller
             : $data['draft'];
         abort_unless(is_string($text) && trim($text) !== '' && mb_strlen($text) <= 4000, 422, 'Choose a text message up to 4,000 characters.');
 
+        abort_if($isMessage && $conversation->channel === 'whatsapp'
+            && preg_match('/^Unsupported message type \([^)]*\).*WhatsApp Cloud API\.$/s', $text), 422, 'The original WhatsApp content is unavailable.');
+
         try {
             $translation = $language->translate($conversation, $text, $data['target'], $isMessage);
         } catch (LockTimeoutException) {
@@ -56,6 +60,14 @@ class ConversationLanguageController extends Controller
         }
 
         return response()->json(['data' => ['text' => $translation]])->header('Cache-Control', 'no-store');
+    }
+
+    public function quality(Request $request, MultilingualQuality $quality)
+    {
+        $company = $this->settingsCompany($request);
+        $scenario = $request->validate(['scenario' => 'required|in:telugu,hindi,mixed'])['scenario'];
+
+        return response()->json(['data' => $quality->run($company->id, $scenario)]);
     }
 
     public function settings(Request $request)

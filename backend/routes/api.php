@@ -229,6 +229,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/campaigns/dashboard', [CampaignController::class, 'dashboard']);
         Route::get('/campaigns', [CampaignController::class, 'index']);
         Route::post('/campaigns', [CampaignController::class, 'store']);
+        Route::post('/campaigns/preflight', [CampaignController::class, 'preflight'])->middleware('throttle:10,1');
         Route::get('/campaigns/{campaign}/recipients', [CampaignController::class, 'recipients']);
         Route::delete('/campaigns/{campaign}', [CampaignController::class, 'destroy']);
 
@@ -409,6 +410,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/failures', 'failures');
             Route::post('/failures/retry', 'retry')->middleware('throttle:10,1');
             Route::get('/workflows', 'workflows');
+            Route::post('/workflows/conflicts', 'workflowConflicts')->middleware('throttle:10,1');
             Route::get('/workflows/{automationFlow}', 'history');
             Route::post('/workflows/{automationFlow}/preview', 'preview');
             Route::post('/workflows/{automationFlow}/restore/{revision}', 'restore');
@@ -436,6 +438,7 @@ Route::prefix('v1')->group(function () {
             Route::put('/conversations/{conversation}/language', 'preference');
             Route::post('/conversations/{conversation}/translate', 'translate')->middleware('throttle:20,1');
             Route::get('/language/settings', 'settings');
+            Route::post('/language/quality', 'quality')->middleware('throttle:5,1');
             Route::put('/language/settings', 'updateSettings');
         });
 
