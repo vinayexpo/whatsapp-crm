@@ -52,6 +52,7 @@ use App\Http\Controllers\Api\V1\PlatformController;
 use App\Http\Controllers\Api\V1\PlatformUserController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ProductivityController;
+use App\Http\Controllers\Api\V1\ConversationLanguageController;
 use App\Http\Controllers\Api\V1\PushSubscriptionController;
 use App\Http\Controllers\Api\V1\TeamMemberController;
 use App\Http\Controllers\Api\V1\TeamOperationsController;
@@ -428,6 +429,14 @@ Route::prefix('v1')->group(function () {
             Route::post('/bookings/services/{bookingService}/reserve', 'reserve');
             Route::post('/bookings/services/{bookingService}/key', 'key')->middleware('throttle:5,1');
             Route::post('/bookings/appointments/{appointment}/cancel', 'cancel');
+        });
+
+        Route::controller(ConversationLanguageController::class)->group(function () {
+            Route::get('/conversations/{conversation}/language', 'show');
+            Route::put('/conversations/{conversation}/language', 'preference');
+            Route::post('/conversations/{conversation}/translate', 'translate')->middleware('throttle:20,1');
+            Route::get('/language/settings', 'settings');
+            Route::put('/language/settings', 'updateSettings');
         });
 
         Route::prefix('productivity')->controller(ProductivityController::class)->group(function () {

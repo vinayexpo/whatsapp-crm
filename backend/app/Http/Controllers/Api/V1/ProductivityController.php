@@ -12,6 +12,7 @@ use App\Models\CustomerSurvey;
 use App\Models\FollowUpTask;
 use App\Models\SavedReply;
 use App\Models\User;
+use App\Services\Ai\ConversationLanguage;
 use App\Services\Ai\OpenAiCompletionClient;
 use App\Services\Productivity\SegmentAudience;
 use Illuminate\Http\Request;
@@ -197,8 +198,11 @@ class ProductivityController extends Controller
         if ($customerSegment) {
             abort_unless($customerSegment->company_id === $id, 404);
         }
-        $d = $r->validate(['name' => 'required|string|max:160', 'rules' => 'required|array|min:1|max:10', 'rules.*.field' => 'required|in:channel,tag,location,pipelineStage,inactiveDays,hasPurchased,consented', 'rules.*.value' => 'required|string|max:160']);
+        $d = $r->validate(['name' => 'required|string|max:160', 'rules' => 'required|array|min:1|max:10', 'rules.*.field' => 'required|in:channel,tag,location,pipelineStage,inactiveDays,hasPurchased,consented,preferredLanguage', 'rules.*.value' => 'required|string|max:160']);
         foreach ($d['rules'] as $rule) {
+            if ($rule['field'] === 'preferredLanguage') {
+                abort_unless(isset(ConversationLanguage::LANGUAGES[$rule['value']]), 422, 'Choose a supported customer language code.');
+            }
             if ($rule['field'] === 'inactiveDays') {
                 abort_unless(ctype_digit($rule['value']) && (int) $rule['value'] >= 1 && (int) $rule['value'] <= 3650, 422, 'Inactive days must be 1 to 3650.');
             }if ($rule['field'] === 'channel') {

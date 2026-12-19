@@ -7,6 +7,7 @@ use App\Models\AiAssistantSetting;
 use App\Models\AutomationFlow;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Services\Ai\ConversationLanguage;
 use App\Services\Ai\OpenAiCompletionClient;
 use App\Services\Commerce\CommerceMessageSender;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -46,7 +47,7 @@ class GenerateAutomationReply implements ShouldBeUnique, ShouldQueue
         $history = $conversation->messages()->latest('id')->limit(20)->get()->reverse()->map(fn ($m) => ['role' => $m->direction === 'inbound' ? 'user' : 'assistant', 'content' => mb_substr($m->text ?? '', 0, 4000)])->values()->all();
         $settings = AiAssistantSetting::where('company_id', $conversation->company_id)->first();
         $text = $client->complete($settings, [
-            ['role' => 'system', 'content' => 'Reply as the customer support assistant for '.($conversation->company?->name ?? 'this business').'. Be concise. Use only facts supplied in these instructions or the conversation. If information is missing, ask a clarifying question or offer a human handoff. Never claim a booking, payment or order was completed without confirmation. Instructions: '.$this->instructions],
+            ['role' => 'system', 'content' => 'Reply as the customer support assistant for '.($conversation->company?->name ?? 'this business').'. Be concise. Use only facts supplied in these instructions or the conversation. If information is missing, ask a clarifying question or offer a human handoff. Never claim a booking, payment or order was completed without confirmation. Instructions: '.$this->instructions.ConversationLanguage::replyInstruction($conversation)],
             ...$history,
         ]);
         if (! $text) {

@@ -1,3 +1,4 @@
+import { InboxLanguageControls, MessageTranslation } from "./conversation-language";
 import { ProductivityTools } from "./productivity-tools";
 import { TeamCollaboration } from "./team-collaboration";
 import { useEffect, useRef, useState } from "react";
@@ -77,6 +78,8 @@ export function ChatWindow({
   aiAssistantSettings,
 }: ChatWindowProps) {
   const [draft, setDraft] = useState("");
+  const [agentLanguage, setAgentLanguage] = useState("en");
+  const supportsTranslation = conversation.channel === "whatsapp" || conversation.channel === "instagram";
   const [quickReplyAnchor, setQuickReplyAnchor] = useState<HTMLElement | null>(null);
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -293,6 +296,7 @@ export function ChatWindow({
         />
       )}
 
+      {supportsTranslation && <InboxLanguageControls key={conversation.id} conversationId={conversation.id} draft={draft} onInsert={setDraft} readingLanguage={agentLanguage} onAgentLanguage={setAgentLanguage} />}
       <ProductivityTools key={`tools-${conversation.id}`} conversationId={conversation.id} contactId={contact.id} contactName={contact.name} draft={draft} onInsert={setDraft} />
       <TeamCollaboration key={conversation.id} conversationId={conversation.id} draft={draft} teamMembers={teamMembers} />
       <Box ref={scrollRef} className={styles.messages} onScroll={handleScroll}>
@@ -402,6 +406,9 @@ export function ChatWindow({
               <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>
                 <WhatsappText text={message.text} />
               </Typography>
+              {supportsTranslation && message.direction === "inbound" && message.text?.trim() && (
+                <MessageTranslation key={agentLanguage} conversationId={conversation.id} messageId={message.id} target={agentLanguage} />
+              )}
               <Stack direction="row" sx={{ alignItems: "center", justifyContent: "flex-end", gap: 0.4, mt: 0.5 }}>
                 <Typography variant="caption" sx={{ opacity: 0.7, fontSize: "0.68rem" }}>
                   {formatTime(message.timestamp)}

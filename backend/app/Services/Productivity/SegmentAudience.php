@@ -28,6 +28,9 @@ class SegmentAudience
                 case 'hasPurchased':$orders = Order::where('company_id', $segment->company_id)->where('payment_status', 'paid')->whereNotNull('contact_id')->select('contact_id');
                     $v === 'yes' ? $q->whereIn('id', $orders) : $q->whereNotIn('id', $orders);
                     break;
+                case 'preferredLanguage':
+                    $q->where('preferred_language', $v);
+                    break;
                 case 'consented':$q->whereNotNull('marketing_consented_at')->whereNull('marketing_opted_out_at');
                     break;
             }

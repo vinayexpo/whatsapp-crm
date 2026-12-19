@@ -6,6 +6,7 @@ use App\Models\AiAssistantSetting;
 use App\Models\Chatbot;
 use App\Models\Conversation;
 use App\Scopes\CompanyScope;
+use App\Services\Ai\ConversationLanguage;
 use App\Services\Ai\OpenAiCompletionClient;
 
 class OpenAiChatbotReplyService implements ChatbotReplyServiceInterface
@@ -55,6 +56,8 @@ class OpenAiChatbotReplyService implements ChatbotReplyServiceInterface
         $systemPrompt .= $chatbot->general_fallback_enabled
             ? "If a question can't be answered from this context, answer helpfully and concisely anyway, but don't invent company-specific facts."
             : "If a question can't be answered from this knowledge base, politely say you don't have that information and offer to connect them with a human — do not guess or use outside knowledge.";
+
+        $systemPrompt .= ConversationLanguage::replyInstruction($conversation);
 
         if ($trainingEntries->isNotEmpty()) {
             $systemPrompt .= "\n\nKnowledge base:\n";
