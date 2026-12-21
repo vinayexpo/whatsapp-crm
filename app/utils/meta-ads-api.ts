@@ -1,3 +1,13 @@
+export type AdsReadiness = {
+  checkedAt: string;
+  platforms: Record<"facebook" | "instagram" | "whatsapp", {
+    ready: boolean;
+    steps: { label: string; done: boolean }[];
+    error: string | null;
+    linkedId?: string | null;
+    linkedNumber?: string | null;
+  }>;
+};
 import { apiRequest } from "./api-client";
 export type AdAccount = {
   id: string;
@@ -12,6 +22,7 @@ export type AdAccount = {
   syncedAt: string | null;
   syncError: string | null;
   autoSync?: boolean;
+  readiness?: AdsReadiness | null;
 };
 export type AdSpec = {
   accountId: string;

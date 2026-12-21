@@ -10,6 +10,7 @@ use App\Models\ActivityLog;
 use App\Models\PaidAdAccount;
 use App\Models\PaidAdCampaign;
 use App\Services\Ads\AdsConfiguration;
+use App\Services\Ads\AdsReadiness;
 use App\Services\Ads\MetaAdsClient;
 use App\Services\Ads\MetaAdsService;
 use Illuminate\Http\Request;
@@ -46,7 +47,7 @@ class MetaAdsController extends Controller
 
     private function accountData(PaidAdAccount $a): array
     {
-        return ['id' => $a->uuid, 'name' => $a->name, 'metaAccountId' => $a->meta_account_id, 'pageId' => $a->page_id, 'instagramId' => $a->instagram_id, 'whatsappNumber' => $a->whatsapp_number, 'currency' => $a->currency, 'timezone' => $a->timezone, 'verifiedAt' => $a->verified_at, 'syncedAt' => $a->synced_at, 'syncError' => $a->sync_error, 'autoSync' => $a->auto_sync ?? true];
+        return ['id' => $a->uuid, 'name' => $a->name, 'metaAccountId' => $a->meta_account_id, 'pageId' => $a->page_id, 'instagramId' => $a->instagram_id, 'whatsappNumber' => $a->whatsapp_number, 'currency' => $a->currency, 'timezone' => $a->timezone, 'verifiedAt' => $a->verified_at, 'syncedAt' => $a->synced_at, 'syncError' => $a->sync_error, 'autoSync' => $a->auto_sync ?? true, 'readiness' => $a->readiness];
     }
 
     private function campaignData(PaidAdCampaign $c): array
@@ -70,6 +71,7 @@ class MetaAdsController extends Controller
             $this->error('Connect another ad account instead of changing an account with saved campaigns.');
         }
         $a->fill(['name' => $v['name'], 'meta_account_id' => $v['metaAccountId'], 'page_id' => $v['pageId'], 'instagram_id' => $v['instagramId'] ?? null, 'whatsapp_number' => $v['whatsappNumber'] ?? null, 'verified_at' => null]);
+        $a->readiness = null;
         if (! empty($v['accessToken'])) {
             $a->access_token = $v['accessToken'];
         }
@@ -88,6 +90,13 @@ class MetaAdsController extends Controller
         }$a->delete();
 
         return response()->json(['data' => ['deleted' => true]]);
+    }
+
+    public function readiness(Request $request, string $id, AdsReadiness $readiness)
+    {
+        $this->access($request, true);
+
+        return response()->json(['data' => $readiness->inspect($this->account($request, $id))]);
     }
 
     public function verify(Request $r, string $id, MetaAdsService $s)

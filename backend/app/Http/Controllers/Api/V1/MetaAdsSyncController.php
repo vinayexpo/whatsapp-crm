@@ -47,7 +47,7 @@ class MetaAdsSyncController extends Controller
         $this->access($r);
         $c = $this->campaign($r, $id);
         abort_unless($c->remote_id, 422, 'Publish or sync a Meta campaign first.');
-        Cache::lock('ads-campaign:'.$c->id, 180)->block(1, function () use ($s, $c) {
+        Cache::lock('ads-campaign:'.$c->id, 600)->block(1, function () use ($s, $c) {
             $c->refresh();
             if (in_array($c->sync_state, ['QUEUED', 'APPLYING'])) {
                 abort(409, 'Wait for the pending push to finish.');
@@ -63,7 +63,7 @@ class MetaAdsSyncController extends Controller
         $this->access($r);
         $v = $r->validate(['revision' => 'required|string|size:64', 'kind' => 'required|in:campaign,adset,ad', 'objectId' => ['required', 'regex:/^\d+$/'], 'changes' => 'required|array|min:1|max:4']);
         $c = $this->campaign($r, $id);
-        Cache::lock('ads-campaign:'.$c->id, 180)->block(1, function () use ($s, $c, $v) {
+        Cache::lock('ads-campaign:'.$c->id, 600)->block(1, function () use ($s, $c, $v) {
             $c->refresh();
             $s->stage($c, $v['revision'], $v['kind'], $v['objectId'], $v['changes']);
         });
@@ -77,7 +77,7 @@ class MetaAdsSyncController extends Controller
         $this->access($r);
         $v = $r->validate(['revision' => 'required|string|size:64', 'key' => 'required|string|max:80', 'field' => 'required|string|max:50', 'source' => 'required|in:app,meta']);
         $c = $this->campaign($r, $id);
-        Cache::lock('ads-campaign:'.$c->id, 180)->block(1, function () use ($s, $c, $v) {
+        Cache::lock('ads-campaign:'.$c->id, 600)->block(1, function () use ($s, $c, $v) {
             $c->refresh();
             $s->resolve($c, $v['key'], $v['field'], $v['source'], $v['revision']);
         });
@@ -91,7 +91,7 @@ class MetaAdsSyncController extends Controller
         $this->access($r);
         $v = $r->validate(['confirm' => 'accepted', 'revision' => 'required|string|size:64']);
         $c = $this->campaign($r, $id);
-        Cache::lock('ads-campaign:'.$c->id, 180)->block(1, function () use ($s, $c, $v, $r) {
+        Cache::lock('ads-campaign:'.$c->id, 600)->block(1, function () use ($s, $c, $v, $r) {
             $c->refresh();
             if (! $c->remote_id || in_array($c->state, ['DRAFT', 'QUEUED', 'PUBLISHING', 'NEEDS_REVIEW']) || in_array($c->sync_state, ['QUEUED', 'APPLYING', 'MISSING']) || ! $c->pending_changes || $c->sync_conflicts) {
                 throw ValidationException::withMessages(['sync' => 'Review pending edits and resolve conflicts before pushing.']);

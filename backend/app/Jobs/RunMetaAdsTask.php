@@ -18,7 +18,7 @@ class RunMetaAdsTask implements ShouldBeUnique, ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 60;
+    public int $timeout = 300;
 
     public int $uniqueFor = 600;
 
@@ -62,9 +62,13 @@ class RunMetaAdsTask implements ShouldBeUnique, ShouldQueue
         } elseif ($this->task === 'guard') {
             PaidAdCampaign::where('company_id', $this->companyId)->whereKey($this->recordId)->update(['automation->error' => $reason ?: 'Automation could not read or pause delivery. Review this campaign in Meta.']);
         } elseif ($this->task === 'push') {
-            PaidAdCampaign::where('company_id', $this->companyId)->whereKey($this->recordId)->update(['sync_state' => 'ERROR', 'sync_error' => $reason ?: 'Push stopped or timed out. Sync from Meta to confirm which fields were applied before retrying.']);
+            $campaign = PaidAdCampaign::where('company_id', $this->companyId)->find($this->recordId);
+            $campaign?->update([
+                'sync_state' => $campaign->sync_conflicts ? 'CONFLICT' : 'ERROR',
+                'sync_error' => $reason ?: 'Push stopped or timed out. Sync from Meta to confirm which fields were applied before retrying.',
+            ]);
         } else {
-            PaidAdAccount::where('company_id', $this->companyId)->whereKey($this->recordId)->update(['sync_error' => 'Sync failed. Verify the account permissions and retry. Previous reports were retained.']);
+            PaidAdAccount::where('company_id', $this->companyId)->whereKey($this->recordId)->update(['sync_error' => $reason ?: 'Sync stopped or timed out before completing. Retry the sync. Previous reports were retained.']);
         }
     }
 }

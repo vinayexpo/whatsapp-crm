@@ -171,6 +171,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/accounts', [MetaAdsController::class, 'saveAccount']);
             Route::patch('/accounts/{id}', [MetaAdsController::class, 'saveAccount']);
             Route::delete('/accounts/{id}', [MetaAdsController::class, 'deleteAccount']);
+            Route::post('/accounts/{id}/readiness', [MetaAdsController::class, 'readiness'])->middleware('throttle:5,1');
             Route::post('/accounts/{id}/verify', [MetaAdsController::class, 'verify']);
             Route::post('/accounts/{id}/sync', [MetaAdsController::class, 'sync']);
             Route::get('/campaigns', [MetaAdsController::class, 'index']);

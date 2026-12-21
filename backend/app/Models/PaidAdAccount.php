@@ -16,7 +16,7 @@ class PaidAdAccount extends Model
 
     protected function casts(): array
     {
-        return ['access_token' => 'encrypted', 'verified_at' => 'datetime', 'synced_at' => 'datetime', 'auto_sync' => 'boolean'];
+        return ['access_token' => 'encrypted', 'verified_at' => 'datetime', 'synced_at' => 'datetime', 'auto_sync' => 'boolean', 'readiness' => 'array'];
     }
 
     public function getRouteKeyName(): string

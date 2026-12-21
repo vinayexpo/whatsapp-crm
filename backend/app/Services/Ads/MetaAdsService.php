@@ -49,7 +49,7 @@ class MetaAdsService
             $insights = collect($this->client->pages($account, 'act_'.$account->meta_account_id.'/insights', ['level' => 'campaign', 'date_preset' => 'last_7d', 'fields' => 'campaign_id,spend,impressions,clicks,reach,ctr,cpc,actions,date_start,date_stop']))->keyBy('campaign_id');
             foreach ($campaigns as $remote) {
                 $local = PaidAdCampaign::firstOrCreate(['company_id' => $account->company_id, 'paid_ad_account_id' => $account->id, 'remote_id' => $remote['id']], ['name' => $remote['name'], 'objective' => $remote['objective'], 'state' => 'IMPORTED']);
-                Cache::lock('ads-campaign:'.$local->id, 180)->get(function () use ($local, $remote, $insights, $adsets, $ads) {
+                Cache::lock('ads-campaign:'.$local->id, 600)->get(function () use ($local, $remote, $insights, $adsets, $ads) {
                     // Commit before releasing the campaign lock so staged edits see this snapshot.
                     DB::transaction(function () use ($local, $remote, $insights, $adsets, $ads) {
                         $local->refresh();

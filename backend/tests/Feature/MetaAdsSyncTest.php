@@ -172,3 +172,84 @@ it('rejects invalid AI proposals instead of saving or publishing them', function
     $this->postJson('/api/v1/ads/ai/draft',adsAiInput($this->account))->assertUnprocessable();
     expect(PaidAdCampaign::count())->toBe(1);
 });
+
+it('reports independent platform readiness and persists the setup checklist', function () {
+    $this->account->update(['instagram_id' => '888']);
+    Http::fake(function ($request) {
+        if (str_contains($request->url(), '/act_')) {
+            return Http::response(['id' => 'act_12345', 'account_status' => 1, 'user_tasks' => ['ADVERTISE']]);
+        }
+
+        return Http::response(['id' => '23456', 'instagram_business_account' => ['id' => '999']]);
+    });
+    $this->postJson('/api/v1/ads/accounts/'.$this->account->uuid.'/readiness')
+        ->assertOk()->assertJsonPath('data.platforms.facebook.ready', true)
+        ->assertJsonPath('data.platforms.instagram.ready', false)
+        ->assertJsonPath('data.platforms.instagram.linkedId', '999')
+        ->assertJsonPath('data.platforms.whatsapp.ready', false)
+        ->assertDontSee($this->account->access_token);
+    expect($this->account->fresh()->readiness['platforms']['facebook']['ready'])->toBeTrue();
+});
+
+it('keeps sanitized Meta code subcode and message after a background sync fails', function () {
+    Http::fake(['*' => Http::response(['error' => ['code' => 200, 'error_subcode' => 123, 'message' => 'Missing permission '.$this->account->access_token]], 403)]);
+    $job = new \App\Jobs\RunMetaAdsTask('sync', $this->account->id, $this->company->id);
+    try {
+        $job->handle(app(\App\Services\Ads\MetaAdsService::class));
+        $this->fail('Expected Meta to reject this read.');
+    } catch (ValidationException $error) {
+        $job->failed($error);
+    }
+    $message = $this->account->fresh()->sync_error;
+    expect($message)->toContain('Meta 200/123')->toContain('Missing permission')->not->toContain($this->account->access_token);
+    expect($job->timeout)->toBe(300)
+        ->and(config('queue.connections.database.retry_after'))->toBeGreaterThan($job->timeout);
+});
+
+it('retains a conflict status when the push job fails on concurrent Meta changes', function () {
+    stagedAds($this->campaign, $this->sync, ['daily_budget' => 60000]);
+    $approval = $this->sync->approval($this->campaign);
+    $this->snapshot['adsets'][0]['daily_budget'] = '70000';
+    mockAdsSnapshot($this->snapshot);
+    $job = new \App\Jobs\RunMetaAdsTask('push', $this->campaign->id, $this->company->id, $approval);
+    try {
+        $job->handle(app(\App\Services\Ads\MetaAdsService::class));
+        $this->fail('Expected a concurrent edit conflict.');
+    } catch (ValidationException $error) {
+        $job->failed($error);
+    }
+    expect($this->campaign->fresh()->sync_state)->toBe('CONFLICT');
+    Http::assertNotSent(fn ($request) => $request->method() === 'POST');
+});
+
+it('reconciles a partially applied push before retrying the remaining edits', function () {
+    $this->snapshot['adsets'][] = ['id' => '223', 'name' => 'Second audience', 'daily_budget' => '40000'];
+    $this->sync->receive($this->campaign, $this->snapshot);
+    stagedAds($this->campaign, $this->sync, ['daily_budget' => 60000]);
+    $this->sync->stage($this->campaign, $this->sync->revision($this->campaign), 'adset', '223', ['daily_budget' => 45000]);
+    $failSecond = true;
+    $writes = [];
+    Http::fake(function ($request) use (&$failSecond, &$writes) {
+        $path = parse_url($request->url(), PHP_URL_PATH);
+        if ($request->method() === 'POST') {
+            $id = basename($path);
+            $writes[] = $id;
+            if ($id === '223' && $failSecond) {
+                return Http::response(['error' => ['code' => 200]], 403);
+            }
+            $index = $id === '222' ? 0 : 1;
+            $this->snapshot['adsets'][$index]['daily_budget'] = (string) $request['daily_budget'];
+
+            return Http::response(['success' => true]);
+        }
+        if (str_ends_with($path, '/adsets')) return Http::response(['data' => $this->snapshot['adsets']]);
+        if (str_ends_with($path, '/ads')) return Http::response(['data' => $this->snapshot['ads']]);
+
+        return Http::response($this->snapshot['campaign']);
+    });
+    expect(fn () => $this->sync->push($this->campaign, $this->sync->approval($this->campaign)))->toThrow(ValidationException::class);
+    $failSecond = false;
+    $this->sync->push($this->campaign, $this->sync->approval($this->campaign));
+    expect($this->campaign->fresh()->sync_state)->toBe('SYNCED')
+        ->and($writes)->toBe(['222', '223', '223']);
+});

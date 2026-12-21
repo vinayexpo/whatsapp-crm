@@ -26,7 +26,16 @@ class MetaAdsClient
                 4, 17, 32, 613, 80004 => 'Meta is rate limiting this account. Wait before syncing again.',
                 default => $response->json('error.error_user_msg') ?: 'Meta rejected the request. Review the account, budget, targeting and creative in Ads Manager.',
             };
-            throw ValidationException::withMessages(['meta' => mb_substr(str_replace($account->access_token, '[redacted]', (string) $message), 0, 500)]);
+            $code = (int) $response->json('error.code');
+            $subcode = $response->json('error.error_subcode');
+            $detail = $response->json('error.error_user_msg') ?: $response->json('error.message');
+            if (is_string($detail) && $detail !== $message) {
+                $message .= ' '.$detail;
+            }
+            $message = 'Meta '.$code.($subcode ? '/'.$subcode : '').': '.$message;
+            $message = str_replace($account->access_token ?? '', '[redacted]', $message);
+            $message = preg_replace('/(access_token|appsecret_proof|client_secret)=([^&\\s]+)/i', '$1=[redacted]', $message);
+            throw ValidationException::withMessages(['meta' => mb_substr($message, 0, 500)]);
         }
 
         return $response->json() ?? [];

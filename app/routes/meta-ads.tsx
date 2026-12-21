@@ -1,3 +1,4 @@
+import { AdsSetupChecklist } from "~/components/meta-ads/ads-setup-checklist";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   Alert,
@@ -448,6 +449,7 @@ function AdsWorkspace() {
                   </Button>
                 </Stack>
               </Stack>
+              <AdsSetupChecklist key={[a.id, a.pageId, a.instagramId, a.whatsappNumber, a.verifiedAt].join(":")} account={a} onEdit={() => setAccountEditor(a)} />
             </Paper>
           ))}
         </Stack>

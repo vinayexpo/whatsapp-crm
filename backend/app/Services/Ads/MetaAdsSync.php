@@ -217,7 +217,7 @@ class MetaAdsSync
 
     public function push(PaidAdCampaign $c, string $approval): void
     {
-        Cache::lock('ads-campaign:'.$c->id, 180)->block(1, function () use ($c, $approval) {
+        Cache::lock('ads-campaign:'.$c->id, 600)->block(1, function () use ($c, $approval) {
             $c->refresh();
             if (! hash_equals($this->approval($c), $approval)) {
                 $this->invalid('Pending edits changed after approval. Review and submit them again.');
