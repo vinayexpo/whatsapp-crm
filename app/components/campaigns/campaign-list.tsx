@@ -1,3 +1,5 @@
+import Button from "@mui/material/Button";
+import { SavedMessagePreview } from "~/components/templates/saved-message-preview";
 import { useState } from "react";
 import Paper from "@mui/material/Paper";
 import Table from "@mui/material/Table";
@@ -25,10 +27,17 @@ const STATUS_COLOR: Record<Campaign["status"], "success" | "info" | "default" | 
 };
 
 export function CampaignList({ campaigns }: { campaigns: Campaign[] }) {
+  const [preview, setPreview] = useState<Campaign | null>(null);
   const [failureDialogCampaign, setFailureDialogCampaign] = useState<Campaign | null>(null);
 
   return (
     <Paper variant="outlined" sx={{ borderRadius: 3, overflow: "hidden" }}>
+      {preview && <SavedMessagePreview
+        name={preview.name}
+        body={preview.message.replace(/\{\{\s*(\d+)\s*\}\}/g, (token, index: string) => preview.templateVariables?.[index] ?? token)}
+        media={preview.attachmentUrl && preview.attachmentType ? { url: preview.attachmentUrl, type: preview.attachmentType } : undefined}
+        onClose={() => setPreview(null)}
+      />}
       <TableContainer>
         <Table>
           <TableHead>
@@ -60,6 +69,9 @@ export function CampaignList({ campaigns }: { campaigns: Campaign[] }) {
                           ? campaign.whatsappCallFlowName
                           : campaign.message}
                     </Typography>
+                    {!campaign.voiceAgentId && !campaign.whatsappCallFlowId && (
+                      <Box><Button size="small" onClick={() => setPreview(campaign)}>Preview message</Button></Box>
+                    )}
                   </TableCell>
                   <TableCell>
                     {campaign.voiceAgentId ? (

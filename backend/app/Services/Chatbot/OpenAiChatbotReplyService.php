@@ -21,15 +21,32 @@ class OpenAiChatbotReplyService implements ChatbotReplyServiceInterface
 
     public function reply(Chatbot $chatbot, Conversation $conversation, string $visitorMessage): string
     {
+        $history = $conversation->messages()->orderByDesc('sent_at')->limit(self::HISTORY_LIMIT)
+            ->get()->reverse()->map(fn ($message) => [
+                'role' => $message->direction === 'inbound' ? 'user' : 'assistant',
+                'content' => $message->text,
+            ])->values()->all();
+
+        return $this->generate($chatbot, $conversation, $visitorMessage, $history) ?? self::FALLBACK_REPLY;
+    }
+
+    public function preview(Chatbot $chatbot, string $channel, string $message, array $history): ?string
+    {
+        $conversation = new Conversation(['channel' => $channel]);
+        $conversation->company_id = $chatbot->company_id;
+
+        return $this->generate($chatbot, $conversation, $message, $history, true);
+    }
+
+    private function generate(Chatbot $chatbot, Conversation $conversation, string $visitorMessage, array $history, bool $preview = false): ?string
+    {
         $settings = AiAssistantSetting::withoutGlobalScope(CompanyScope::class)
             ->where('company_id', $chatbot->company_id)
             ->first();
 
-        $messages = $this->buildMessages($chatbot, $conversation, $visitorMessage);
+        $messages = $this->buildMessages($chatbot, $conversation, $visitorMessage, $history);
 
-        $content = $this->client->complete($settings, $messages, null, ['chatbot_id' => $chatbot->id]);
-
-        return $content ?? self::FALLBACK_REPLY;
+        return $this->client->complete($settings, $messages, null, ['chatbot_id' => $chatbot->id, 'purpose' => $preview ? 'chatbot-preview' : 'chatbot-reply']);
     }
 
     public function isHandoff(string $reply): bool
@@ -40,7 +57,7 @@ class OpenAiChatbotReplyService implements ChatbotReplyServiceInterface
     /**
      * @return array<int, array{role: string, content: string}>
      */
-    private function buildMessages(Chatbot $chatbot, Conversation $conversation, string $visitorMessage): array
+    private function buildMessages(Chatbot $chatbot, Conversation $conversation, string $visitorMessage, array $history): array
     {
         $trainingEntries = $chatbot->trainingEntries()->orderByDesc('created_at')->get();
 
@@ -68,19 +85,7 @@ class OpenAiChatbotReplyService implements ChatbotReplyServiceInterface
             ['role' => 'system', 'content' => $systemPrompt],
         ];
 
-        $history = $conversation->messages()
-            ->orderByDesc('sent_at')
-            ->limit(self::HISTORY_LIMIT)
-            ->get()
-            ->reverse()
-            ->values();
-
-        foreach ($history as $message) {
-            $messages[] = [
-                'role' => $message->direction === 'inbound' ? 'user' : 'assistant',
-                'content' => $message->text,
-            ];
-        }
+        array_push($messages, ...$history);
 
         $messages[] = ['role' => 'user', 'content' => $visitorMessage];
 

@@ -1,3 +1,5 @@
+import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
+import { SavedMessagePreview } from "~/components/templates/saved-message-preview";
 import { NativeFormsPanel } from "~/components/templates/native-forms-panel";
 import { useEffect, useMemo, useState } from "react";
 import Box from "@mui/material/Box";
@@ -54,6 +56,7 @@ export default function Templates() {
   const [lastPage, setLastPage] = useState(1);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [aiFirst, setAiFirst] = useState(false);
+  const [previewTemplate, setPreviewTemplate] = useState<WhatsappTemplate | null>(null);
   const [editingTemplate, setEditingTemplate] = useState<WhatsappTemplate | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submittingId, setSubmittingId] = useState<string | null>(null);
@@ -306,6 +309,11 @@ export default function Templates() {
                       )}
                     </Stack>
                     <Stack direction="row" spacing={0.5}>
+                      <Tooltip title="Preview template">
+                        <IconButton size="small" aria-label="Preview template" onClick={() => setPreviewTemplate(template)}>
+                          <VisibilityRoundedIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
                       {template.status === "draft" && (
                         <>
                           <Tooltip title="Edit draft">
@@ -359,6 +367,8 @@ export default function Templates() {
           {connectionId && <PaginatedListFooter page={page} lastPage={lastPage} onPageChange={setPage} />}
         </Box>
 
+        {previewTemplate && <SavedMessagePreview name={previewTemplate.name} body={previewTemplate.body}
+          parts={previewTemplate.components} onClose={() => setPreviewTemplate(null)} />}
         <TemplateBuilderDialog
           open={builderOpen}
           connectionId={connectionId || null}

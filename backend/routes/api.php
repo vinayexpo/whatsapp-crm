@@ -279,6 +279,7 @@ Route::prefix('v1')->group(function () {
 
         Route::get('/chatbots', [ChatbotController::class, 'index']);
         Route::post('/chatbots', [ChatbotController::class, 'store']);
+        Route::post('/chatbots/{chatbot}/preview', [ChatbotController::class, 'preview'])->middleware('throttle:10,1');
         Route::get('/chatbots/{chatbot}', [ChatbotController::class, 'show']);
         Route::patch('/chatbots/{chatbot}', [ChatbotController::class, 'update']);
         Route::delete('/chatbots/{chatbot}', [ChatbotController::class, 'destroy']);

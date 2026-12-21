@@ -1,3 +1,4 @@
+import { ChatbotPreview } from "./chatbot-preview";
 import { useEffect, useState } from "react";
 import Box from "@mui/material/Box";
 import Drawer from "@mui/material/Drawer";
@@ -22,7 +23,7 @@ interface ChatbotDetailDrawerProps {
 }
 
 export function ChatbotDetailDrawer({ chatbot, onClose, onUpdated, onDeleted }: ChatbotDetailDrawerProps) {
-  const [tab, setTab] = useState<"settings" | "training" | "embed">("settings");
+  const [tab, setTab] = useState<"settings" | "training" | "embed" | "preview">("settings");
 
   useEffect(() => {
     setTab("settings");
@@ -72,6 +73,7 @@ export function ChatbotDetailDrawer({ chatbot, onClose, onUpdated, onDeleted }: 
           >
             <Tab value="settings" label="Settings" sx={{ minHeight: 36, py: 0.5 }} />
             <Tab value="training" label="Training" sx={{ minHeight: 36, py: 0.5 }} />
+            <Tab value="preview" label="Test chatbot" sx={{ minHeight: 36, py: 0.5 }} />
             <Tab value="embed" label="Embed" sx={{ minHeight: 36, py: 0.5 }} />
           </Tabs>
 
@@ -80,6 +82,7 @@ export function ChatbotDetailDrawer({ chatbot, onClose, onUpdated, onDeleted }: 
               <ChatbotSettingsPanel chatbot={chatbot} onUpdated={onUpdated} onDelete={handleDelete} />
             )}
             {tab === "training" && <ChatbotTrainingPanel chatbot={chatbot} />}
+            {tab === "preview" && <ChatbotPreview key={chatbot.id} chatbot={chatbot} />}
             {tab === "embed" && <ChatbotEmbedPanel chatbot={chatbot} />}
           </Box>
         </Box>

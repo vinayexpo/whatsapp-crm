@@ -1,3 +1,4 @@
+import { ChatMenuPreview } from "./chat-menu-preview";
 import { useEffect, useState } from "react";
 import Box from "@mui/material/Box";
 import Drawer from "@mui/material/Drawer";
@@ -20,7 +21,7 @@ interface ChatMenuFlowDetailDrawerProps {
 }
 
 export function ChatMenuFlowDetailDrawer({ flow, onClose, onUpdated, onDelete }: ChatMenuFlowDetailDrawerProps) {
-  const [tab, setTab] = useState<"settings" | "flow">("settings");
+  const [tab, setTab] = useState<"settings" | "flow" | "preview">("settings");
 
   useEffect(() => {
     setTab("settings");
@@ -73,12 +74,14 @@ export function ChatMenuFlowDetailDrawer({ flow, onClose, onUpdated, onDelete }:
           >
             <Tab value="settings" label="Settings" sx={{ minHeight: 36, py: 0.5 }} />
             <Tab value="flow" label="Menu Builder" sx={{ minHeight: 36, py: 0.5 }} />
+            <Tab value="preview" label="Preview menu" sx={{ minHeight: 36, py: 0.5 }} />
           </Tabs>
 
           <Box sx={{ flex: 1, overflowY: "auto", p: 3 }}>
             {tab === "settings" && (
               <ChatMenuFlowSettingsPanel flow={flow} onUpdated={onUpdated} onDelete={onDelete} />
             )}
+            {tab === "preview" && <ChatMenuPreview key={flow.id} flow={flow} />}
             {tab === "flow" && <ChatMenuFlowBuilder flow={flow} onUpdated={onUpdated} />}
           </Box>
         </Box>

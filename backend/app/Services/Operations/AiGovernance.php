@@ -30,8 +30,12 @@ class AiGovernance
             $reserved = ($input * $s->input_rate + $s->max_output_tokens * $s->output_rate) / 1000000;
             $usage = DB::table('ai_usage_records')->where('company_id', $setting->company_id)->where('created_at', '>=', now()->startOfMonth());
             $blocked = ! $s->enabled || (clone $usage)->where('status', '!=', 'blocked')->count() >= $s->monthly_requests || ($s->monthly_budget > 0 && (clone $usage)->sum('estimated_cost') + $reserved > $s->monthly_budget);
-            $translation = ($context['purpose'] ?? null) === 'conversation-translation';
-            $question = $translation ? 'Conversation translation' : mb_substr((string) (collect($messages)->last(fn ($m) => ($m['role'] ?? '') === 'user')['content'] ?? ''), 0, 4000);
+            $privatePurpose = match ($context['purpose'] ?? null) {
+                'conversation-translation' => 'Conversation translation',
+                'chatbot-preview' => 'Chatbot preview',
+                default => null,
+            };
+            $question = $privatePurpose ?? mb_substr((string) (collect($messages)->last(fn ($m) => ($m['role'] ?? '') === 'user')['content'] ?? ''), 0, 4000);
             if ($blocked) {
                 DB::table('ai_usage_records')->insert(['company_id' => $setting->company_id, 'model' => $setting->model, 'status' => 'blocked', 'question' => $question, 'created_at' => now(), 'updated_at' => now()]);
 
@@ -43,7 +47,7 @@ class AiGovernance
             }
             $id = DB::table('ai_usage_records')->insertGetId(['company_id' => $setting->company_id, 'chatbot_id' => $chatbotId, 'model' => $setting->model, 'status' => 'reserved', 'input_tokens' => $input, 'estimated_cost' => $reserved, 'question' => $question, 'created_at' => now(), 'updated_at' => now()]);
 
-            return ['id' => $id, 'maxTokens' => $s->max_output_tokens, 'settings' => $s, 'storeAnswer' => ! $translation];
+            return ['id' => $id, 'maxTokens' => $s->max_output_tokens, 'settings' => $s, 'storeAnswer' => $privatePurpose === null];
         });
     }
 

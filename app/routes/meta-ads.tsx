@@ -767,8 +767,7 @@ function AdsWorkspace() {
                   {selected.specification.placements.join(" + ")}
                 </Typography>
                 <Typography>Ends {when(selected.specification.endAt)}</Typography>
-                <Typography sx={{ mt: 2 }}>{selected.specification.message}</Typography>
-                <Typography sx={{ fontWeight: 700 }}>{selected.specification.headline}</Typography>
+                <SavedAdPreview spec={selected.specification} accountName={account?.name ?? "Ad account"} />
               </Box>
             )}
             {selected?.remoteId && account && (
@@ -798,6 +797,18 @@ function AdsWorkspace() {
                           ? ` · ${money(Number(row.daily_budget) / 100, account?.currency ?? "INR")}/day`
                           : ""}
                       </Typography>
+                      {kind === "ad" && row.creative && (
+                        <Stack spacing={1} sx={{ my: 2 }}>
+                          <Typography variant="caption" color="text.secondary">Creative preview from Meta</Typography>
+                          {/^https:\/\//.test(row.creative.image_url || row.creative.thumbnail_url || "") && (
+                            <Box component="img" src={row.creative.image_url || row.creative.thumbnail_url}
+                              alt="Saved ad creative" referrerPolicy="no-referrer"
+                              sx={{ width: "100%", maxHeight: 240, objectFit: "contain" }} />
+                          )}
+                          {row.creative.title && <Typography variant="subtitle2">{row.creative.title}</Typography>}
+                          {row.creative.body && <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{row.creative.body}</Typography>}
+                        </Stack>
+                      )}
                       {row.issues_info?.map((issue, i) => (
                         <Alert key={i} severity="warning">
                           {issue.error_message || "Meta flagged an issue. Review in Ads Manager."}
@@ -1333,62 +1344,7 @@ function CampaignEditor({
                   onChange={(sets) => set("additionalAdSets", sets)}
                 />
                 <Divider />
-                <Paper variant="outlined" sx={{ p: 3 }}>
-                  <Typography variant="caption" color="text.secondary">
-                    Illustrative ad preview · Final placement may differ
-                  </Typography>
-                  <Typography sx={{ fontWeight: 700, mt: 2 }}>{account.name}</Typography>
-                  <Typography sx={{ my: 2, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-                    {spec.message}
-                  </Typography>
-                  {positionsOf(spec).includes("whatsapp_status") && (
-                    <Chip label="WhatsApp Status + Instagram Stories" sx={{ mb: 2 }} />
-                  )}
-                  {spec.format === "video" && (
-                    <Alert severity="info" sx={{ mb: 2 }}>
-                      Video asset {spec.videoId}. Thumbnail shown below; final rendering is determined by Meta.
-                    </Alert>
-                  )}
-                  {spec.format === "carousel" && (
-                    <Stack direction="row" spacing={2} sx={{ overflowX: "auto", pb: 2 }}>
-                      {spec.cards?.map((card, index) => (
-                        <Box key={index} sx={{ minWidth: 200, maxWidth: 240 }}>
-                          <Box
-                            component="img"
-                            src={card.imageUrl}
-                            alt={`Carousel card ${index + 1}`}
-                            referrerPolicy="no-referrer"
-                            sx={{ width: "100%", height: 180, objectFit: "contain" }}
-                          />
-                          <Typography>{card.headline}</Typography>
-                        </Box>
-                      ))}
-                    </Stack>
-                  )}
-                  {spec.destination !== "catalog" && /^https:\/\//.test(spec.imageUrl) && (
-                    <Box
-                      component="img"
-                      src={spec.imageUrl}
-                      alt="Selected advertising creative"
-                      referrerPolicy="no-referrer"
-                      sx={{
-                        display: "block",
-                        width: "100%",
-                        maxHeight: 280,
-                        objectFit: "contain",
-                        bgcolor: "background.default",
-                        mb: 2,
-                      }}
-                    />
-                  )}
-                  <Typography variant="h6">
-                    {spec.destination === "catalog" ? "Product name and image from your catalog" : spec.headline}
-                  </Typography>
-                  <Chip
-                    sx={{ mt: 2 }}
-                    label={spec.destination === "whatsapp" ? "Send WhatsApp message" : ctaLabel(spec.cta)}
-                  />
-                </Paper>
+                <SavedAdPreview spec={spec} accountName={account.name} />
                 <Alert severity="info">
                   Saving creates a local draft. Publishing creates paused Meta objects. Activate only after reviewing
                   the budget, creative, audience and billing.
@@ -1418,5 +1374,66 @@ function CampaignEditor({
         </DialogActions>
       </Box>
     </Dialog>
+  );
+}
+
+function SavedAdPreview({ spec, accountName }: { spec: AdSpec; accountName: string }) {
+  return (
+    <Paper variant="outlined" sx={{ p: 3 }}>
+      <Typography variant="caption" color="text.secondary">
+        Illustrative ad preview · Final placement may differ
+      </Typography>
+      <Typography sx={{ fontWeight: 700, mt: 2 }}>{accountName}</Typography>
+      <Typography sx={{ my: 2, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+        {spec.message}
+      </Typography>
+      {positionsOf(spec).includes("whatsapp_status") && (
+        <Chip label="WhatsApp Status + Instagram Stories" sx={{ mb: 2 }} />
+      )}
+      {spec.format === "video" && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Video asset {spec.videoId}. Thumbnail shown below; final rendering is determined by Meta.
+        </Alert>
+      )}
+      {spec.format === "carousel" && (
+        <Stack direction="row" spacing={2} sx={{ overflowX: "auto", pb: 2 }}>
+          {spec.cards?.map((card, index) => (
+            <Box key={index} sx={{ minWidth: 200, maxWidth: 240 }}>
+              <Box
+                component="img"
+                src={card.imageUrl}
+                alt={`Carousel card ${index + 1}`}
+                referrerPolicy="no-referrer"
+                sx={{ width: "100%", height: 180, objectFit: "contain" }}
+              />
+              <Typography>{card.headline}</Typography>
+            </Box>
+          ))}
+        </Stack>
+      )}
+      {spec.destination !== "catalog" && /^https:\/\//.test(spec.imageUrl) && (
+        <Box
+          component="img"
+          src={spec.imageUrl}
+          alt="Selected advertising creative"
+          referrerPolicy="no-referrer"
+          sx={{
+            display: "block",
+            width: "100%",
+            maxHeight: 280,
+            objectFit: "contain",
+            bgcolor: "background.default",
+            mb: 2,
+          }}
+        />
+      )}
+      <Typography variant="h6">
+        {spec.destination === "catalog" ? "Product name and image from your catalog" : spec.headline}
+      </Typography>
+      <Chip
+        sx={{ mt: 2 }}
+        label={spec.destination === "whatsapp" ? "Send WhatsApp message" : ctaLabel(spec.cta)}
+      />
+    </Paper>
   );
 }

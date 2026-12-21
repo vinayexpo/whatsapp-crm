@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Concerns\PaginatesRequests;
 use App\Http\Controllers\Controller;
+use App\Services\Chatbot\OpenAiChatbotReplyService;
 use App\Http\Resources\ChatbotResource;
 use App\Models\ApiConnection;
 use App\Models\Chatbot;
@@ -66,6 +67,25 @@ class ChatbotController extends Controller
         ]);
 
         return response()->json(['data' => new ChatbotResource($chatbot)], 201);
+    }
+
+    public function preview(Request $request, Chatbot $chatbot, OpenAiChatbotReplyService $service): JsonResponse
+    {
+        abort_unless($request->user()->company_id && $chatbot->company_id === $request->user()->company_id, 404);
+        $this->authorize('update', $chatbot);
+        $data = $request->validate([
+            'channel' => 'required|in:website,whatsapp,instagram',
+            'message' => 'required|string|max:2000',
+            'history' => 'sometimes|array|list|max:10',
+            'history.*' => 'required|array:role,content',
+            'history.*.role' => 'required|in:user,assistant',
+            'history.*.content' => 'required|string|max:4000',
+        ]);
+        abort_unless(in_array($data['channel'], $chatbot->channels ?? [], true), 422, 'Enable this channel in chatbot settings first.');
+        $reply = $service->preview($chatbot, $data['channel'], $data['message'], $data['history'] ?? []);
+        abort_unless($reply, 422, 'The AI provider could not return a reply. Check AI settings and usage limits.');
+
+        return response()->json(['data' => ['reply' => mb_substr($reply, 0, 4000)]])->header('Cache-Control', 'no-store');
     }
 
     public function show(Chatbot $chatbot): JsonResponse

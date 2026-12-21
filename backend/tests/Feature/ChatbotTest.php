@@ -371,8 +371,8 @@ it('branches the system prompt wording based on general_fallback_enabled', funct
     $buildMessages = new ReflectionMethod($service, 'buildMessages');
     $buildMessages->setAccessible(true);
 
-    $strictMessages = $buildMessages->invoke($service, $strictChatbot, $conversation, 'Hello');
-    $permissiveMessages = $buildMessages->invoke($service, $permissiveChatbot, $conversation, 'Hello');
+    $strictMessages = $buildMessages->invoke($service, $strictChatbot, $conversation, 'Hello', []);
+    $permissiveMessages = $buildMessages->invoke($service, $permissiveChatbot, $conversation, 'Hello', []);
 
     expect($strictMessages[0]['content'])->toContain("don't have that information");
     expect($permissiveMessages[0]['content'])->toContain('answer helpfully and concisely anyway');
@@ -441,4 +441,32 @@ it('forbids an agent from generating training entries', function () {
             'text' => 'Some text.',
         ])
         ->assertForbidden();
+});
+
+it('tests saved chatbot training with an isolated transcript and company language settings', function () {
+    $company = Company::factory()->create();
+    $company->productivity_settings = ['matchCustomerLanguage' => true];
+    $company->save();
+    $user = User::factory()->create(['company_id' => $company->id]);
+    $user->assignRole('admin');
+    $chatbot = Chatbot::factory()->create(['company_id' => $company->id, 'channels' => ['whatsapp']]);
+    $chatbot->trainingEntries()->create(['question' => 'Hours?', 'answer' => 'Open from 9 AM', 'source' => 'manual']);
+    $settings = new \App\Models\AiAssistantSetting(['base_url' => 'https://example.test/v1', 'api_key' => 'mock-ai-key', 'model' => 'mock-model']);
+    $settings->company_id = $company->id;
+    $settings->save();
+    \Illuminate\Support\Facades\Http::fake(['*' => \Illuminate\Support\Facades\Http::response(['choices' => [['message' => ['content' => 'Open from 9 AM']]]])]);
+    $path = '/api/v1/chatbots/'.$chatbot->uuid.'/preview';
+    $this->actingAs($user)->postJson($path, [
+        'channel' => 'whatsapp', 'message' => 'What time?', 'history' => [['role' => 'user', 'content' => 'Hello']],
+    ])->assertOk()->assertJsonPath('data.reply', 'Open from 9 AM');
+    \Illuminate\Support\Facades\Http::assertSent(fn ($request) =>
+        str_contains($request['messages'][0]['content'], 'Open from 9 AM')
+        && str_contains($request['messages'][0]['content'], 'writing script')
+        && $request['messages'][1]['content'] === 'Hello');
+    $this->assertDatabaseCount('conversations', 0);
+    $this->assertDatabaseCount('messages', 0);
+    $this->assertDatabaseHas('ai_usage_records', ['question' => 'Chatbot preview', 'answer' => null]);
+    $this->postJson($path, ['channel' => 'instagram', 'message' => 'Hello'])->assertUnprocessable();
+    $foreign = Chatbot::factory()->create(['company_id' => Company::factory()->create()->id]);
+    $this->postJson('/api/v1/chatbots/'.$foreign->uuid.'/preview', ['channel' => 'whatsapp', 'message' => 'Hello'])->assertNotFound();
 });
