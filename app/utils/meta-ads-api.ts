@@ -160,6 +160,10 @@ export type AdObject = {
   creative?: { id: string; title?: string; body?: string; image_url?: string; thumbnail_url?: string };
   issues_info?: { error_message?: string }[];
 };
+export type AdLaunchCheck = {
+  checks: { label: string; passed: boolean; detail: string }[];
+  checkedAt: string;
+};
 export type AdHierarchy = { adsets: AdObject[]; ads: AdObject[] };
 export type AdsPage = {
   data: AdCampaign[];
@@ -220,6 +224,7 @@ export const metaAdsApi = {
     request<AdCampaign>(`campaigns/${id}/status`, "PATCH", { status, confirm: true }),
   budget: (id: string, dailyBudget: number) =>
     request<AdCampaign>(`campaigns/${id}/budget`, "PATCH", { dailyBudget, confirm: true }),
+  launchCheck: (id: string) => request<AdLaunchCheck>("campaigns/" + id + "/launch-check"),
   details: (id: string) => request<AdHierarchy>(`campaigns/${id}/details`),
   objectStatus: (id: string, kind: string, objectId: string, status: string) =>
     request(`campaigns/${id}/objects/status`, "PATCH", { kind, objectId, status, confirm: true }),

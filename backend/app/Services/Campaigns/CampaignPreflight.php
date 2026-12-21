@@ -125,16 +125,18 @@ class CampaignPreflight
         $seen = [];
         foreach ($contacts as $contact) {
             $handle = $contact->channel === 'whatsapp'
-                ? preg_replace('/\D/', '', ($contact->phone ?: $contact->handle) ?? '')
+                ? (preg_match('/^[1-9][0-9]{7,14}$/D', $contact->handle ?? '') ? $contact->handle : '')
                 : trim($contact->handle ?? '');
             $destination = $contact->channel.':'.$handle;
+            $phone = $contact->channel === 'whatsapp' ? preg_replace('/\D/', '', $contact->phone ?? '') : '';
+            $phoneKey = $phone !== '' ? 'whatsapp:'.$phone : $destination;
             $language = $contact->preferred_language;
             $fallback = false;
             $template = $base;
             $reason = match (true) {
                 isset($excluded[$contact->uuid]) => 'excluded',
                 $handle === '' => 'missing_destination',
-                isset($seen[$destination]) => 'duplicate',
+                isset($seen[$destination]) || isset($seen[$phoneKey]) => 'duplicate',
                 (! $base || strtolower($base->category) === 'marketing') && app(MarketingConsent::class)->suppressed($contact) => 'opted_out',
                 (($checks['requiresTemplate'] ?? false) && ! $base) || ($base && strtolower($base->status) !== 'approved') => 'template_unavailable',
                 ! $base && ! $mapping && ! $this->hasOpenServiceWindow($contact) => 'outside_window',
@@ -156,14 +158,15 @@ class CampaignPreflight
             }
             if (! $reason && $template) {
                 foreach ($this->variables($template) as $key) {
-                    if (trim($campaign->template_variables[$key] ?? '') === '') {
+                    $value = trim($campaign->template_variables[$key] ?? '');
+                    if ($value === '' || (str_starts_with($key, 'card_') && ! str_starts_with($value, 'https://'))) {
                         $reason = 'missing_values';
                         break;
                     }
                 }
             }
             if (! $reason) {
-                $seen[$destination] = true;
+                $seen[$destination] = $seen[$phoneKey] = true;
             }
             yield [$contact, $reason, $template, ! $reason && $fallback];
         }

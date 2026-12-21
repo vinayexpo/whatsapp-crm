@@ -13,7 +13,7 @@ class MetaAdsService
 {
     public function __construct(private MetaAdsClient $client) {}
 
-    public function verify(PaidAdAccount $account): array
+    public function verify(PaidAdAccount $account, bool $persist = true, ?array $requiredPlatforms = null): array
     {
         $remote = $this->client->request($account, 'GET', 'act_'.$account->meta_account_id, ['fields' => 'id,name,currency,timezone_name,account_status,user_tasks']);
         if (($remote['id'] ?? '') !== 'act_'.$account->meta_account_id || (int) ($remote['account_status'] ?? 0) !== 1) {
@@ -29,13 +29,17 @@ class MetaAdsService
         if (($page['id'] ?? '') !== $account->page_id) {
             $this->invalid('The Facebook Page could not be verified.');
         }
-        if ($account->instagram_id && ($page['instagram_business_account']['id'] ?? null) !== $account->instagram_id) {
+        if (($requiredPlatforms === null ? $account->instagram_id : in_array('instagram', $requiredPlatforms, true))
+            && (! $account->instagram_id || ($page['instagram_business_account']['id'] ?? null) !== $account->instagram_id)) {
             $this->invalid('The Instagram identity is not linked to the selected Facebook Page.');
         }
-        if ($account->whatsapp_number && preg_replace('/\D/', '', $page['whatsapp_number'] ?? '') !== $account->whatsapp_number) {
+        if (($requiredPlatforms === null ? $account->whatsapp_number : in_array('whatsapp', $requiredPlatforms, true))
+            && (! $account->whatsapp_number || preg_replace('/\D/', '', $page['whatsapp_number'] ?? '') !== $account->whatsapp_number)) {
             $this->invalid('Link this WhatsApp number to the Facebook Page in Meta before verifying.');
         }
-        $account->update(['currency' => $remote['currency'], 'timezone' => $remote['timezone_name'] ?? 'UTC', 'verified_at' => now(), 'sync_error' => null]);
+        if ($persist) {
+            $account->update(['currency' => $remote['currency'], 'timezone' => $remote['timezone_name'] ?? 'UTC', 'verified_at' => now(), 'sync_error' => null]);
+        }
 
         return ['account' => $remote['name'] ?? $account->name, 'page' => $page['name'] ?? $account->page_id];
     }

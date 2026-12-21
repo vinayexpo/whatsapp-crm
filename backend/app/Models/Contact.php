@@ -24,6 +24,7 @@ class Contact extends Model
         'handle',
         'phone',
         'email',
+        'preferred_language',
         'location',
         'pipeline_stage_id',
         'deal_value',

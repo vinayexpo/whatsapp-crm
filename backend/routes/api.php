@@ -180,6 +180,7 @@ Route::prefix('v1')->group(function () {
             Route::delete('/campaigns/{id}', [MetaAdsController::class, 'delete']);
             Route::post('/campaigns/{id}/duplicate', [MetaAdsController::class, 'duplicate']);
             Route::post('/campaigns/{id}/publish', [MetaAdsController::class, 'publish']);
+            Route::get('/campaigns/{id}/launch-check', [MetaAdsController::class, 'launchCheck'])->middleware('throttle:6,1');
             Route::get('/campaigns/{id}/details', [MetaAdsController::class, 'details']);
             Route::patch('/campaigns/{id}/status', [MetaAdsController::class, 'status']);
             Route::patch('/campaigns/{id}/budget', [MetaAdsController::class, 'budget']);
@@ -210,6 +211,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/phonebook-folders/{phonebookFolder}/export', [PhonebookFolderController::class, 'export']);
         Route::get('/phonebook-folders/{phonebookFolder}/contacts', [PhonebookFolderController::class, 'contacts']);
         Route::post('/phonebook-folders/{phonebookFolder}/contacts', [PhonebookFolderController::class, 'addContacts']);
+        Route::post('/phonebook-folders/{phonebookFolder}/contacts/manual', [PhonebookFolderController::class, 'addManualContact']);
         Route::delete('/phonebook-folders/{phonebookFolder}/contacts/{contact}', [PhonebookFolderController::class, 'removeContact']);
 
         Route::get('/conversations', [ConversationController::class, 'index']);
@@ -280,6 +282,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/chatbots', [ChatbotController::class, 'index']);
         Route::post('/chatbots', [ChatbotController::class, 'store']);
         Route::post('/chatbots/{chatbot}/preview', [ChatbotController::class, 'preview'])->middleware('throttle:10,1');
+        Route::match(['get', 'post'], '/chatbots/{chatbot}/preview-cases', [\App\Http\Controllers\Api\V1\ConfigurationPreviewCaseController::class, 'chatbot']);
+        Route::delete('/chatbots/{chatbot}/preview-cases/{caseId}', [\App\Http\Controllers\Api\V1\ConfigurationPreviewCaseController::class, 'chatbot'])->whereUuid('caseId');
         Route::get('/chatbots/{chatbot}', [ChatbotController::class, 'show']);
         Route::patch('/chatbots/{chatbot}', [ChatbotController::class, 'update']);
         Route::delete('/chatbots/{chatbot}', [ChatbotController::class, 'destroy']);
@@ -311,6 +315,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/chat-menu-flows', [ChatMenuFlowController::class, 'index']);
         Route::post('/chat-menu-flows', [ChatMenuFlowController::class, 'store']);
         Route::post('/chat-menu-flows/generate', [ChatMenuFlowController::class, 'generate']);
+        Route::match(['get', 'post'], '/chat-menu-flows/{chatMenuFlow}/preview-cases', [\App\Http\Controllers\Api\V1\ConfigurationPreviewCaseController::class, 'menu']);
+        Route::delete('/chat-menu-flows/{chatMenuFlow}/preview-cases/{caseId}', [\App\Http\Controllers\Api\V1\ConfigurationPreviewCaseController::class, 'menu'])->whereUuid('caseId');
         Route::get('/chat-menu-flows/{chatMenuFlow}', [ChatMenuFlowController::class, 'show']);
         Route::patch('/chat-menu-flows/{chatMenuFlow}', [ChatMenuFlowController::class, 'update']);
         Route::delete('/chat-menu-flows/{chatMenuFlow}', [ChatMenuFlowController::class, 'destroy']);

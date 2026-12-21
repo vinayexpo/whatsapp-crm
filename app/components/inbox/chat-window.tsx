@@ -416,6 +416,11 @@ export function ChatWindow({
                   Draft resend request
                 </Button>
               )}
+              {message.replyRouting && (
+                <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.75 }}>
+                  Reply route · {message.replyRouting.name}. {message.replyRouting.reason}
+                </Typography>
+              )}
               {!unsupported && supportsTranslation && message.direction === "inbound" && message.text?.trim() && (
                 <MessageTranslation key={agentLanguage} conversationId={conversation.id} messageId={message.id} target={agentLanguage} />
               )}

@@ -158,7 +158,7 @@ class CampaignController extends Controller
             $counts[$reason ?? 'eligible']++;
             $counts['fallback'] += (int) $fallback;
             if (($reason || $fallback) && ++$issueCount > ($issuePage - 1) * 50 && count($rows) < 50) {
-                $rows[] = ['id' => $contact->uuid, 'name' => $contact->name, 'language' => $contact->preferred_language, 'reason' => $reason ?? 'fallback', 'template' => $template?->name];
+                $rows[] = ['id' => $contact->uuid, 'name' => $contact->name, 'channel' => $contact->channel, 'language' => $contact->preferred_language, 'reason' => $reason ?? 'fallback', 'template' => $template?->name];
             }
         }
 

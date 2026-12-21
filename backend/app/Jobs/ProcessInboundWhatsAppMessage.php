@@ -350,10 +350,16 @@ class ProcessInboundWhatsAppMessage implements ShouldQueue
             $handledByChatFlow = app(ChatMenuFlowEngine::class)->handle($conversation, $message);
 
             if (! $handledByChatFlow) {
-                EvaluateAutomationFlows::dispatch($conversation->id, $message->id, $isNewContact);
-                GenerateChatbotWhatsAppReply::dispatch($conversation->id, $message->id);
+                EvaluateAutomationFlows::dispatch($conversation->id, $message->id, $isNewContact, routeReply: true);
+
+                return;
             }
         }
+
+        if ($handledByCommerce) {
+            $message->update(['reply_routing' => ['name' => 'Commerce', 'reason' => 'An order or checkout step handled this message.']]);
+        }
+        MessageReceived::dispatch($message);
     }
 
     private function logActivity(?int $companyId, string $type, string $description, string $channel): void

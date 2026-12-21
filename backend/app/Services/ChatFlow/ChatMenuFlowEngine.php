@@ -43,6 +43,7 @@ class ChatMenuFlowEngine
 
             if ($entryNode) {
                 $this->enterNode($conversation, $triggerFlow, $entryNode);
+                $this->recordWhatsappRoute($conversation, $inboundMessage, $triggerFlow, 'The menu entry keyword matched.');
 
                 return true;
             }
@@ -91,8 +92,16 @@ class ChatMenuFlowEngine
         }
 
         $this->enterNode($conversation, $flow, $nextNode);
+        $this->recordWhatsappRoute($conversation, $inboundMessage, $flow, 'The selected menu option matched.');
 
         return true;
+    }
+
+    private function recordWhatsappRoute(Conversation $conversation, Message $message, ChatMenuFlow $flow, string $reason): void
+    {
+        if ($conversation->channel === 'whatsapp') {
+            $message->update(['reply_routing' => ['name' => $flow->name, 'reason' => $reason]]);
+        }
     }
 
     private function matchTriggerFlow(Conversation $conversation, Message $inboundMessage, string $channel): ?ChatMenuFlow
@@ -108,6 +117,7 @@ class ChatMenuFlowEngine
             ->where('status', 'active')
             ->whereIn('channel', [$channel, 'both'])
             ->whereNotNull('trigger_keyword')
+            ->orderBy('id')
             ->get();
 
         return $flows->first(

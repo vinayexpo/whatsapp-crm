@@ -71,6 +71,14 @@ class GenerateChatbotWhatsAppReply implements ShouldQueue
         $externalId = $resolver->forConnection($connection)->send($outboundMessage, $connection ?? new ApiConnection);
         $outboundMessage->update(['external_message_id' => $externalId]);
 
+        if ($inboundMessage->reply_routing) {
+            $inboundMessage->update(['reply_routing' => [
+                'name' => $chatbot->name,
+                'reason' => 'An active chatbot handled this message because no higher-priority rule replied.',
+            ]]);
+            MessageReceived::dispatch($inboundMessage);
+        }
+
         MessageReceived::dispatch($outboundMessage->load('conversation'));
         ConversationUpdated::dispatch($conversation);
 

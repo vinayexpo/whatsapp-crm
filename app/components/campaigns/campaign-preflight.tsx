@@ -5,7 +5,7 @@ export type CampaignCheck = {
   counts: Record<string, number>;
   issuePage?: number;
   issuePages?: number;
-  rows: { id: string; name: string; language: string | null; reason: string; template: string | null }[];
+  rows: { id: string; name: string; channel?: string; language: string | null; reason: string; template: string | null }[];
 };
 
 const labels: Record<string, string> = {
@@ -62,12 +62,13 @@ export function LanguageTemplateMap({ base, templates, mapping, onMapping, fallb
   );
 }
 
-export function CampaignCheckPanel({ result, error, busy, onCheck, onExclude }: {
+export function CampaignCheckPanel({ result, error, busy, onCheck, onExclude, onEdit }: {
   result: CampaignCheck | null;
   error: string;
   busy: boolean;
   onCheck: (page?: number) => void;
   onExclude: (id: string) => void;
+  onEdit: (row: CampaignCheck["rows"][number]) => void;
 }) {
   return (
     <Paper variant="outlined" sx={{ p: 2 }}>
@@ -90,8 +91,12 @@ export function CampaignCheckPanel({ result, error, busy, onCheck, onExclude }: 
           {result.rows.map(row => (
             <Stack key={row.id} direction={{ xs: "column", sm: "row" }} sx={{ justifyContent: "space-between", gap: 0.5 }}>
               <Typography variant="body2">{row.name} · {labels[row.reason]}{row.template ? ` · ${row.template}` : ""}</Typography>
-              {["fallback", "duplicate", "excluded"].includes(row.reason) &&
-                <Button size="small" onClick={() => onExclude(row.id)}>{row.reason === "excluded" ? "Restore" : "Exclude"}</Button>}
+              <Stack direction="row" sx={{ gap: 0.5, flexWrap: "wrap" }}>
+                {(["fallback", "missing_language"].includes(row.reason) || (row.reason === "missing_destination" && row.channel === "whatsapp")) &&
+                  <Button size="small" onClick={() => onEdit(row)}>Edit contact</Button>}
+                {row.reason !== "opted_out" &&
+                  <Button size="small" onClick={() => onExclude(row.id)}>{row.reason === "excluded" ? "Restore" : "Exclude"}</Button>}
+              </Stack>
             </Stack>
           ))}
           {(result.issuePages ?? 1) > 1 && (

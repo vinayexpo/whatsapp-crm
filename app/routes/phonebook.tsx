@@ -266,6 +266,7 @@ export default function Phonebook() {
         folder={selectedFolder}
         onClose={() => setSelectedFolderId(null)}
         onImport={() => handleOpenImport(selectedFolder?.id)}
+        onContactAdded={(folder) => handleImported({ folder })}
         onRemoveContact={handleRemoveContact}
         onDeleteFolder={handleDeleteFolder}
       />

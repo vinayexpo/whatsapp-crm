@@ -1,4 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import Alert from "@mui/material/Alert";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogTitle from "@mui/material/DialogTitle";
+import TextField from "@mui/material/TextField";
+import PersonAddRoundedIcon from "@mui/icons-material/PersonAddRounded";
 import Box from "@mui/material/Box";
 import Drawer from "@mui/material/Drawer";
 import Stack from "@mui/material/Stack";
@@ -26,15 +33,47 @@ interface FolderDetailDrawerProps {
   folder: PhonebookFolder | null;
   onClose: () => void;
   onImport: () => void;
+  onContactAdded: (folder: PhonebookFolder) => void;
   onRemoveContact: (folderId: string, contactId: string) => void;
   onDeleteFolder: (folderId: string) => void;
 }
 
-export function FolderDetailDrawer({ folder, onClose, onImport, onRemoveContact, onDeleteFolder }: FolderDetailDrawerProps) {
+export function FolderDetailDrawer({ folder, onClose, onImport, onContactAdded, onRemoveContact, onDeleteFolder }: FolderDetailDrawerProps) {
   const [exportMenuAnchor, setExportMenuAnchor] = useState<HTMLElement | null>(null);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [page, setPage] = useState(1);
   const [lastPage, setLastPage] = useState(1);
+  const [addOpen, setAddOpen] = useState(false);
+  const [contactForm, setContactForm] = useState({ name: "", phone: "", email: "" });
+  const [addError, setAddError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  function openAddContact() {
+    setContactForm({ name: "", phone: "", email: "" });
+    setAddError("");
+    setAddOpen(true);
+  }
+
+  async function addContact(event: FormEvent) {
+    event.preventDefault();
+    if (!folder || saving) return;
+    setSaving(true);
+    setAddError("");
+    try {
+      const updated = await apiClient.addManualPhonebookContact(folder.id, {
+        name: contactForm.name.trim(),
+        phone: contactForm.phone.trim(),
+        email: contactForm.email.trim() || undefined,
+      });
+      setPage(1);
+      onContactAdded(updated);
+      setAddOpen(false);
+    } catch (error) {
+      setAddError(error instanceof Error ? error.message : "Unable to add the contact.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   useEffect(() => {
     setPage(1);
@@ -46,15 +85,18 @@ export function FolderDetailDrawer({ folder, onClose, onImport, onRemoveContact,
       setLastPage(1);
       return;
     }
+    let current = true;
     apiClient
       .getPhonebookFolderContacts(folder.id, { page })
       .then(({ data, meta }) => {
+        if (!current) return;
         setContacts(data);
         setLastPage(meta.lastPage);
       })
       .catch(() => {
-        setContacts([]);
+        if (current) setContacts([]);
       });
+    return () => { current = false; };
   }, [folder, page]);
 
   async function handleExport(format: "csv" | "xlsx") {
@@ -66,7 +108,7 @@ export function FolderDetailDrawer({ folder, onClose, onImport, onRemoveContact,
   return (
     <Drawer anchor="right" open={Boolean(folder)} onClose={onClose}>
       {folder && (
-        <Box sx={{ width: { xs: 340, sm: 420 }, p: 3, height: "100%", overflowY: "auto" }}>
+        <Box sx={{ width: { xs: "min(100vw, 360px)", sm: 440 }, p: 3, height: "100%", overflowY: "auto" }}>
           <Stack direction="row" sx={{ justifyContent: "flex-end" }}>
             <IconButton onClick={onClose} size="small">
               <CloseRoundedIcon fontSize="small" />
@@ -80,7 +122,10 @@ export function FolderDetailDrawer({ folder, onClose, onImport, onRemoveContact,
             </Typography>
           </Stack>
 
-          <Stack direction="row" spacing={1} sx={{ mb: 3 }}>
+          <Stack direction="row" sx={{ mb: 3, flexWrap: "wrap", gap: 1 }}>
+            <Button size="small" variant="contained" startIcon={<PersonAddRoundedIcon />} onClick={openAddContact}>
+              Add contact
+            </Button>
             <Button size="small" variant="outlined" startIcon={<UploadFileRoundedIcon />} onClick={onImport}>
               Import
             </Button>
@@ -106,6 +151,33 @@ export function FolderDetailDrawer({ folder, onClose, onImport, onRemoveContact,
               Delete
             </Button>
           </Stack>
+
+          <Dialog open={addOpen} onClose={() => !saving && setAddOpen(false)} fullWidth maxWidth="xs">
+            <Box component="form" onSubmit={addContact}>
+              <DialogTitle>Add WhatsApp contact</DialogTitle>
+              <DialogContent>
+                <Stack spacing={2} sx={{ pt: 1 }}>
+                  {addError && <Alert severity="error">{addError}</Alert>}
+                  <Typography variant="body2" color="text.secondary">
+                    If the number already exists in your workspace, the current contact is added to this folder.
+                  </Typography>
+                  <TextField autoFocus required label="Name" value={contactForm.name}
+                    onChange={(event) => setContactForm({ ...contactForm, name: event.target.value })} />
+                  <TextField required type="tel" label="WhatsApp number" value={contactForm.phone}
+                    helperText="Include the country code, for example +91 98765 43210."
+                    onChange={(event) => setContactForm({ ...contactForm, phone: event.target.value })} />
+                  <TextField type="email" label="Email (optional)" value={contactForm.email}
+                    onChange={(event) => setContactForm({ ...contactForm, email: event.target.value })} />
+                </Stack>
+              </DialogContent>
+              <DialogActions>
+                <Button disabled={saving} onClick={() => setAddOpen(false)}>Cancel</Button>
+                <Button type="submit" variant="contained" disabled={saving || !contactForm.name.trim() || !contactForm.phone.trim()}>
+                  {saving ? "Adding…" : "Add contact"}
+                </Button>
+              </DialogActions>
+            </Box>
+          </Dialog>
 
           <Divider sx={{ mb: 1 }} />
 

@@ -30,6 +30,8 @@ class EvaluateAutomationFlows implements ShouldQueue
 {
     use NotifiesOnFailure, Queueable;
 
+    public const REPLY_ACTIONS = ['send-message', 'ai-reply', 'send-whatsapp-flow'];
+
     public function __construct(
         public ?int $conversationId,
         public ?int $messageId,
@@ -37,6 +39,7 @@ class EvaluateAutomationFlows implements ShouldQueue
         public ?int $commentId = null,
         public ?int $storyMentionId = null,
         public bool $isNoReplyCheck = false,
+        public bool $routeReply = false,
     ) {}
 
     public function handle(): void
@@ -98,17 +101,88 @@ class EvaluateAutomationFlows implements ShouldQueue
 
         $message = Message::query()->find($this->messageId);
 
-        if (! $conversation || ! $message) {
+        if (! $conversation || ! $message || $message->conversation_id !== $conversation->id) {
             return;
         }
 
         $contact = Contact::query()->find($conversation->contact_id);
 
-        foreach ($flows as $flow) {
-            if ($this->matchesTrigger($flow, $conversation, $message)) {
+        $matched = $flows->filter(fn ($flow) => $this->matchesTrigger($flow, $conversation, $message));
+        if (! ($this->routeReply ?? false)) {
+            foreach ($matched as $flow) {
                 app(WorkflowHistory::class)->execute($flow, $conversation, fn () => $this->runActions($flow, $conversation, $contact));
             }
+
+            return;
         }
+
+        $matched = $matched->sortBy(fn ($flow) => self::priority($flow, $conversation->channel));
+        $winner = $matched->first(fn ($flow) => collect($flow->actions)->contains(
+            fn ($action) => in_array($action['type'] ?? null, self::REPLY_ACTIONS, true)
+        ));
+        $routing = [
+            'name' => $winner?->name ?? 'Chatbot fallback',
+            'reason' => $winner
+                ? match ($winner->trigger['type']) {
+                    'keyword' => 'The keyword and contact conditions matched.',
+                    'new-contact' => 'This is a new contact and the rule conditions matched.',
+                    default => 'The incoming-message rule conditions matched.',
+                }
+                : 'No matching automation has a reply action. An active chatbot can reply if available.',
+        ];
+
+        // Claim before any external send so retrying a partially completed job cannot send a second reply.
+        if (Message::query()->whereKey($message->id)->whereNull('reply_routing')
+            ->update(['reply_routing' => json_encode($routing, JSON_INVALID_UTF8_SUBSTITUTE)]) !== 1) {
+            return;
+        }
+        MessageReceived::dispatch($message->refresh());
+
+        foreach ($matched as $flow) {
+            $canReply = $flow->id === $winner?->id;
+            $replyAvailable = $canReply;
+            $steps = [];
+            foreach ($flow->actions ?? [] as $action) {
+                $type = $action['type'] ?? 'unknown';
+                $status = $type === 'ai-reply' ? 'queued' : 'attempted';
+                if (in_array($type, self::REPLY_ACTIONS, true)) {
+                    $status = $replyAvailable ? $status : 'skipped';
+                    $replyAvailable = false;
+                }
+                $steps[] = ['type' => $type, 'status' => $status];
+            }
+            if ($steps && collect($steps)->every(fn ($step) => $step['status'] === 'skipped')) {
+                continue;
+            }
+            app(WorkflowHistory::class)->execute(
+                $flow,
+                $conversation,
+                fn () => $this->runActions($flow, $conversation, $contact, $canReply),
+                $steps,
+            );
+        }
+
+        if (! $winner) {
+            match ($conversation->channel) {
+                'whatsapp' => GenerateChatbotWhatsAppReply::dispatch($conversation->id, $message->id),
+                'instagram' => GenerateChatbotInstagramReply::dispatch($conversation->id, $message->id),
+                default => null,
+            };
+        }
+    }
+
+    public static function priority(AutomationFlow $flow, string $channel): array
+    {
+        return [
+            match ($flow->trigger['type'] ?? null) {
+                'keyword' => 0,
+                'new-contact' => 1,
+                default => 2,
+            },
+            ($flow->trigger['channel'] ?? 'both') === $channel ? 0 : 1,
+            -mb_strlen((string) ($flow->trigger['keyword'] ?? '')),
+            $flow->id,
+        ];
     }
 
     private function matchesTrigger(AutomationFlow $flow, Conversation $conversation, Message $message): bool
@@ -128,7 +202,7 @@ class EvaluateAutomationFlows implements ShouldQueue
             'new-message' => true,
             'new-contact' => $this->isNewContact,
             'keyword' => ! empty($trigger['keyword'])
-                && str_contains(strtolower($message->text ?? ''), strtolower($trigger['keyword'])),
+                && str_contains(mb_strtolower($message->text ?? ''), mb_strtolower($trigger['keyword'])),
             default => false,
         };
     }
@@ -179,11 +253,17 @@ class EvaluateAutomationFlows implements ShouldQueue
         return $type === 'story-mention';
     }
 
-    private function runActions(AutomationFlow $flow, Conversation $conversation, ?Contact $contact): void
+    private function runActions(AutomationFlow $flow, Conversation $conversation, ?Contact $contact, ?bool $canReply = null): void
     {
         foreach ($flow->actions ?? [] as $action) {
             $type = $action['type'] ?? null;
             $value = $action['value'] ?? null;
+            if ($canReply !== null && in_array($type, self::REPLY_ACTIONS, true)) {
+                if (! $canReply) {
+                    continue;
+                }
+                $canReply = false;
+            }
 
             match ($type) {
                 'send-message' => $this->sendMessage($conversation, (string) $value),

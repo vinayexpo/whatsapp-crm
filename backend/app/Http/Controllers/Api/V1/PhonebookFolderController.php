@@ -6,8 +6,10 @@ use App\Concerns\PaginatesRequests;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ContactResource;
 use App\Http\Resources\PhonebookFolderResource;
+use App\Models\Company;
 use App\Models\Contact;
 use App\Models\PhonebookFolder;
+use App\Models\PipelineStage;
 use App\Services\Phonebook\ContactImportService;
 use App\Services\Phonebook\ContactSpreadsheetExporter;
 use Illuminate\Http\JsonResponse;
@@ -41,7 +43,7 @@ class PhonebookFolderController extends Controller
         $this->authorize('view', $phonebookFolder);
 
         return ContactResource::collection(
-            $phonebookFolder->contacts()->with('tags')->paginate($this->perPageFrom($request))
+            $phonebookFolder->contacts()->with('tags')->orderByPivot('id', 'desc')->paginate($this->perPageFrom($request))
         );
     }
 
@@ -103,6 +105,54 @@ class PhonebookFolderController extends Controller
 
         return response()->json([
             'data' => new PhonebookFolderResource($phonebookFolder->load('contacts.tags')->loadCount('contacts')),
+        ]);
+    }
+
+    public function addManualContact(Request $request, PhonebookFolder $phonebookFolder): JsonResponse
+    {
+        $this->authorize('manageContacts', $phonebookFolder);
+        $this->authorize('create', Contact::class);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'phone' => ['required', 'string', 'max:32', 'regex:/^\+?[0-9][0-9 ().-]*$/'],
+            'email' => ['nullable', 'email', 'max:255'],
+        ]);
+
+        $handle = preg_replace('/[^0-9]/', '', $data['phone']);
+        if (! preg_match('/^[1-9][0-9]{7,14}$/', $handle)) {
+            throw ValidationException::withMessages(['phone' => 'Enter a phone number with its country code.']);
+        }
+
+        DB::transaction(function () use ($phonebookFolder, $data, $handle): void {
+            if ($phonebookFolder->company_id !== null) {
+                Company::query()->lockForUpdate()->findOrFail($phonebookFolder->company_id);
+            }
+            $folder = PhonebookFolder::query()->lockForUpdate()->findOrFail($phonebookFolder->id);
+            $contact = Contact::query()->firstOrCreate(
+                ['company_id' => $folder->company_id, 'channel' => 'whatsapp', 'handle' => $handle],
+                fn () => [
+                    'name' => $data['name'],
+                    'phone' => $handle,
+                    'email' => $data['email'] ?? null,
+                    'pipeline_stage_id' => PipelineStage::query()
+                        ->where('company_id', $folder->company_id)->orderBy('position')->value('id')
+                        ?? PipelineStage::query()->firstOrCreate(
+                            ['id' => 'new-lead-'.($folder->company_id ?? 'global')],
+                            ['company_id' => $folder->company_id, 'name' => 'New Lead', 'position' => 0, 'color' => '#3B82C4'],
+                        )->id,
+                    'deal_value' => 0,
+                    'last_interaction_at' => now(),
+                    'notes' => [],
+                    'purchases' => [],
+                ],
+            );
+
+            $folder->contacts()->syncWithoutDetaching([$contact->id]);
+        });
+
+        return response()->json([
+            'data' => new PhonebookFolderResource($phonebookFolder->loadCount('contacts')),
         ]);
     }
 

@@ -44,6 +44,7 @@ export type MessageDirection = "inbound" | "outbound";
 export type MessageStatus = "pending" | "sent" | "delivered" | "read" | "failed";
 
 export interface Message {
+  replyRouting?: { name: string; reason: string } | null;
   id: string;
   conversationId: string;
   direction: MessageDirection;

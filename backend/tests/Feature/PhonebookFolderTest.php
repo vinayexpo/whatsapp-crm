@@ -204,3 +204,24 @@ it('404s when accessing a phonebook folder belonging to another company', functi
 
     $this->actingAs($userA)->getJson("/api/v1/phonebook-folders/{$foreignFolder->uuid}")->assertNotFound();
 });
+
+it('adds one WhatsApp contact and reuses the same number within its company', function () {
+    $company = Company::factory()->create();
+    $admin = User::factory()->create(['company_id' => $company->id]);
+    $admin->assignRole('admin');
+    $folder = PhonebookFolder::factory()->create(['company_id' => $company->id]);
+    $other = PhonebookFolder::factory()->create(['company_id' => Company::factory()->create()->id]);
+    $endpoint = "/api/v1/phonebook-folders/{$folder->uuid}/contacts/manual";
+    $data = ['name' => 'Phonebook contact', 'phone' => '+91 98765 43210', 'email' => 'sample@example.test'];
+
+    $this->actingAs($admin)->postJson($endpoint, $data)->assertOk()->assertJsonPath('data.contactCount', 1);
+    $this->postJson($endpoint, ['name' => 'Second entry', 'phone' => '919876543210'])->assertOk()
+        ->assertJsonPath('data.contactCount', 1);
+    $this->postJson($endpoint, ['name' => 'Invalid', 'phone' => '91ABC'])->assertUnprocessable();
+    $this->postJson("/api/v1/phonebook-folders/{$other->uuid}/contacts/manual", $data)->assertNotFound();
+
+    $contact = $folder->contacts()->sole();
+    expect($contact->company_id)->toBe($company->id)
+        ->and($contact->name)->toBe('Phonebook contact')
+        ->and($contact->handle)->toBe('919876543210');
+});

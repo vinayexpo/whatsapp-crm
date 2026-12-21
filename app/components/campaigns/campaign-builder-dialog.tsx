@@ -105,6 +105,10 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
   const [templateVariableValues, setTemplateVariableValues] = useState<Record<string, string>>({});
   const [languageTemplates, setLanguageTemplates] = useState<Record<string, string>>({});
   const [languageFallback, setLanguageFallback] = useState(false);
+  const [contactIssue, setContactIssue] = useState<CampaignCheck["rows"][number] | null>(null);
+  const [contactFix, setContactFix] = useState<{ contact: Contact; phone: string; language: string } | null>(null);
+  const [fixError, setFixError] = useState("");
+  const [savingFix, setSavingFix] = useState(false);
   const [excludedContacts, setExcludedContacts] = useState<string[]>([]);
   const [check, setCheck] = useState<{ signature: string; result: CampaignCheck } | null>(null);
   const [checking, setChecking] = useState(false);
@@ -283,6 +287,44 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
     }
   }
 
+  async function editContactIssue(row: CampaignCheck["rows"][number]) {
+    setContactIssue(row);
+    setContactFix(null);
+    setFixError("");
+    try {
+      const contact = await apiClient.getContact(row.id);
+      setContactFix({ contact, phone: contact.phone ?? "", language: row.language ?? "" });
+    } catch (error) {
+      setFixError(error instanceof Error ? error.message : "Could not load the contact.");
+    }
+  }
+
+  async function saveContactIssue() {
+    if (!contactFix) return;
+    const { contact, phone, language } = contactFix;
+    const needsNumber = contact.channel === "whatsapp" && contactIssue?.reason === "missing_destination";
+    const destination = phone.replace(/\D/g, "");
+    if (needsNumber && (!/^\+?[1-9][\d ().-]*$/.test(phone.trim()) || !/^[1-9]\d{7,14}$/.test(destination))) {
+      setFixError("Enter a WhatsApp number with its country code.");
+      return;
+    }
+    setSavingFix(true);
+    setFixError("");
+    try {
+      await apiClient.updateContact(contact.id, {
+        ...(needsNumber ? { whatsappDestination: destination } : {}),
+        ...(language !== (contactIssue?.language ?? "") ? { preferredLanguage: language.trim().toLowerCase() || null } : {}),
+      });
+      setContactIssue(null);
+      setContactFix(null);
+      await checkAudience();
+    } catch (error) {
+      setFixError(error instanceof Error ? error.message : "Could not save the contact.");
+    } finally {
+      setSavingFix(false);
+    }
+  }
+
   async function handleCreate() {
     const effectiveMessage =
       messageMode === "template" && selectedTemplate ? selectedTemplate.body : message.trim();
@@ -336,13 +378,22 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
   const canProceedStep1 =
     isCallMode ||
     ((messageMode === "template"
-      ? Boolean(selectedTemplate) &&
-        (selectedTemplate?.components.find(c => c.type === "CAROUSEL")?.cards ?? []).every((_, i) => /^https:\/\//.test(templateVariableValues[`card_${i}_media`] ?? "")) &&
-        (selectedTemplate?.variables ?? []).every((v) => templateVariableValues[v]?.trim()) &&
-        (selectedTemplate?.components.find(c => c.type === "BUTTONS")?.buttons ?? []).every((b, i) => b.type !== "URL" || !b.url?.includes("{{1}}") || templateVariableValues[`button_${i}`]?.trim())
+      ? Boolean(selectedTemplate)
       : message.trim().length > 0) &&
       (!attachmentEnabled ||
         (attachmentSource === "url" ? attachmentUrl.trim().length > 0 : attachmentFile !== null)));
+
+  const reviewVariables = selectedTemplate ? [
+    ...selectedTemplate.variables.map(key => ({ key, label: "Template variable " + key })),
+    ...(selectedTemplate.components.find(c => c.type === "BUTTONS")?.buttons ?? []).flatMap((button, index) =>
+      button.type === "URL" && button.url?.includes("{{1}}") ? [{ key: "button_" + index, label: "Button " + (index + 1) + " URL value" }] : []),
+    ...(selectedTemplate.components.find(c => c.type === "CAROUSEL")?.cards ?? []).map((_, index) =>
+      ({ key: "card_" + index + "_media", label: "Carousel card " + (index + 1) + " HTTPS image URL" })),
+  ] : [];
+  const variablesReady = messageMode !== "template" || reviewVariables.every(({ key }) => {
+    const value = templateVariableValues[key]?.trim() ?? "";
+    return key.startsWith("card_") ? value.startsWith("https://") : Boolean(value);
+  });
 
   return (
     <Dialog open={open} onClose={creating ? undefined : resetAndClose} maxWidth="sm" fullWidth>
@@ -776,10 +827,20 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
             </Paper>
 
             {!isCallMode && <>
+              {messageMode === "template" && reviewVariables.length > 0 && (
+                <Stack spacing={1.5}>
+                  <Typography variant="subtitle2">Template values</Typography>
+                  {reviewVariables.map(({ key, label }) => (
+                    <TextField key={key} label={label} size="small" fullWidth
+                      value={templateVariableValues[key] ?? ""}
+                      onChange={event => setTemplateVariableValues(values => ({ ...values, [key]: event.target.value }))} />
+                  ))}
+                </Stack>
+              )}
               {channel === "whatsapp" && messageMode === "template" && selectedTemplate &&
                 <LanguageTemplateMap base={selectedTemplate} templates={templates} mapping={languageTemplates}
                   onMapping={setLanguageTemplates} fallback={languageFallback} onFallback={setLanguageFallback} />}
-              <CampaignCheckPanel result={result} error={checkError} busy={checking} onCheck={checkAudience}
+              <CampaignCheckPanel result={result} error={checkError} busy={checking} onCheck={checkAudience} onEdit={editContactIssue}
                 onExclude={id => setExcludedContacts(current =>
                   current.includes(id) ? current.filter(value => value !== id) : [...current, id])} />
             </>}
@@ -800,6 +861,26 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
           </Stack>
         )}
       </DialogContent>
+      <Dialog open={Boolean(contactIssue)} onClose={() => !savingFix && setContactIssue(null)} fullWidth maxWidth="xs">
+        <DialogTitle>Edit {contactIssue?.name}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            {fixError && <Alert severity="error">{fixError}</Alert>}
+            {contactFix ? <>
+              <Alert severity="info">These changes update the contact in your workspace.</Alert>
+              {contactIssue?.reason === "missing_destination" && contactFix.contact.channel === "whatsapp" && <TextField label="WhatsApp number" type="tel"
+                value={contactFix.phone} onChange={event => setContactFix({ ...contactFix, phone: event.target.value })} />}
+              <TextField label="Preferred language code" value={contactFix.language}
+                helperText="For example en, te or hi. Leave blank for no preference."
+                onChange={event => setContactFix({ ...contactFix, language: event.target.value })} />
+            </> : !fixError && <CircularProgress size={24} aria-label="Loading contact" />}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={savingFix} onClick={() => setContactIssue(null)}>Cancel</Button>
+          <Button variant="contained" disabled={!contactFix || savingFix} onClick={saveContactIssue}>Save and recheck</Button>
+        </DialogActions>
+      </Dialog>
       <DialogActions sx={{ px: 3, pb: 2.5 }}>
         <Button onClick={resetAndClose} color="inherit" disabled={creating}>
           Cancel
@@ -815,7 +896,7 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
             Next
           </Button>
         ) : (
-          <Button variant="contained" onClick={handleCreate} disabled={creating || (!isCallMode && (!result || checking || result.counts.eligible === 0))}>
+          <Button variant="contained" onClick={handleCreate} disabled={creating || (!isCallMode && (!variablesReady || !result || checking || result.counts.eligible === 0))}>
             {creating ? "Saving?" : sendOption === "now" ? "Send Broadcast" : "Schedule Broadcast"}
           </Button>
         )}

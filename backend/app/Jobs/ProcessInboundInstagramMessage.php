@@ -302,8 +302,7 @@ class ProcessInboundInstagramMessage implements ShouldQueue
                 ['conversationId' => $conversation->uuid],
             ));
 
-        EvaluateAutomationFlows::dispatch($conversation->id, $message->id, $isNewContact);
-        GenerateChatbotInstagramReply::dispatch($conversation->id, $message->id);
+        EvaluateAutomationFlows::dispatch($conversation->id, $message->id, $isNewContact, routeReply: true);
     }
 
     private function logActivity(?int $companyId, string $type, string $description, string $channel): void

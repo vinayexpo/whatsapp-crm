@@ -2,6 +2,7 @@
 
 namespace App\Services\Operations;
 
+use App\Jobs\EvaluateAutomationFlows;
 use App\Models\AutomationFlow;
 use App\Models\ChatMenuFlow;
 use App\Models\Conversation;
@@ -84,16 +85,18 @@ class WorkflowHistory
     {
         $company = $conversation->company_id;
         $candidates = [];
-        foreach (AutomationFlow::where('company_id', $company)->where('status', 'active')->cursor() as $flow) {
+        foreach (AutomationFlow::where('company_id', $company)->where('status', 'active')->get()
+            ->sortBy(fn ($flow) => EvaluateAutomationFlows::priority($flow, $conversation->channel)) as $flow) {
             $preview = $this->preview($flow, $conversation, $message, $newContact);
             $replies = collect($preview['steps'])->contains(fn ($step) => in_array($step['type'], ['send-message', 'ai-reply', 'send-whatsapp-flow'], true));
             if ($preview['matched'] && $replies) {
                 $candidates[] = ['kind' => 'Automation', 'name' => $flow->name, 'detail' => 'Trigger and contact conditions match and the flow has a reply action.'];
             }
         }
-        foreach (ChatMenuFlow::where('company_id', $company)->where('status', 'active')->whereIn('channel', [$conversation->channel, 'both'])->cursor() as $menu) {
+        foreach (ChatMenuFlow::where('company_id', $company)->where('status', 'active')->whereIn('channel', [$conversation->channel, 'both'])->orderBy('id')->cursor() as $menu) {
             if ($conversation->channel === 'whatsapp' && $this->preview($menu, $conversation, $message)['matched']) {
-                $candidates[] = ['kind' => 'Chat menu', 'name' => $menu->name, 'detail' => 'The menu entry keyword matches.'];
+                array_unshift($candidates, ['kind' => 'Chat menu', 'name' => $menu->name, 'detail' => 'The menu entry keyword matches.']);
+                break;
             }
         }
         if (in_array($conversation->channel, ['whatsapp', 'instagram'], true)) {
@@ -118,7 +121,7 @@ class WorkflowHistory
         return [
             'candidates' => $candidates,
             'overlap' => count($candidates) > 1,
-            'priority' => 'On WhatsApp, an active chat menu can handle the message before automation and chatbot jobs are queued. A chatbot skips its reply if another reply is already recorded. Automation and chatbot jobs are scheduled separately, so overlapping rules can race. Drip enrollment runs independently and schedules later sends.',
+            'priority' => 'First eligible immediate reply wins: WhatsApp commerce and menus, then keyword, new-contact and incoming-message rules, then the chatbot. Channel-specific rules and longer keywords take priority within a trigger type. Drips schedule later sends.',
         ];
     }
 
@@ -146,7 +149,7 @@ class WorkflowHistory
         $steps = [];
         $seen = [];
         $channel = ($flow->channel === 'both' || $flow->channel === $c->channel || ($flow->channel === 'web' && $c->channel === 'website'));
-        $matched = $channel && $flow->trigger_keyword && str_contains(mb_strtolower($message), mb_strtolower($flow->trigger_keyword));
+        $matched = $channel && $flow->trigger_keyword && strcasecmp(trim($message), trim($flow->trigger_keyword)) === 0;
         while ($node && count($steps) < 30 && ! in_array($node['id'], $seen, true)) {
             $seen[] = $node['id'];
             $steps[] = ['type' => $node['type'] ?? 'menu', 'value' => $node['message'] ?? $node['id'], 'wouldRun' => (bool) $matched];

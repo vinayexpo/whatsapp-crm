@@ -398,7 +398,7 @@ async function addContactTag(contactId: string, tag: string): Promise<Contact> {
 
 async function updateContact(
   contactId: string,
-  updates: Partial<Pick<Contact, "name" | "avatarUrl" | "phone" | "email" | "location" | "dealValue">>,
+  updates: Partial<Pick<Contact, "name" | "avatarUrl" | "phone" | "email" | "location" | "dealValue">> & { preferredLanguage?: string | null; whatsappDestination?: string },
 ): Promise<Contact> {
   const { data } = await apiRequest<{ data: Contact }>(`/api/v1/contacts/${contactId}`, {
     method: "PATCH",
@@ -985,6 +985,17 @@ async function addContactsToFolder(folderId: string, contactIds: string[]): Prom
   const { data } = await apiRequest<{ data: PhonebookFolder }>(`/api/v1/phonebook-folders/${folderId}/contacts`, {
     method: "POST",
     body: JSON.stringify({ contactIds }),
+  });
+  return data;
+}
+
+async function addManualPhonebookContact(
+  folderId: string,
+  contact: { name: string; phone: string; email?: string },
+): Promise<PhonebookFolder> {
+  const { data } = await apiRequest<{ data: PhonebookFolder }>('/api/v1/phonebook-folders/' + folderId + '/contacts/manual', {
+    method: "POST",
+    body: JSON.stringify(contact),
   });
   return data;
 }
@@ -2328,6 +2339,7 @@ export const apiClient = {
   renamePhonebookFolder,
   deletePhonebookFolder,
   addContactsToFolder,
+  addManualPhonebookContact,
   removeContactFromFolder,
   getPhonebookFolderContacts,
   importContactsToFolder,

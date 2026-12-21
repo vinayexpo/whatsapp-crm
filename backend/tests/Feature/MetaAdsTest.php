@@ -224,3 +224,15 @@ it('imports real campaign results and reports across pagination without fabricat
     $r = $this->getJson('/api/v1/ads/campaigns?accountId='.$this->account->uuid)->assertOk()->assertJsonPath('summary.spend', 123.45)->assertJsonPath('summary.impressions', 1000)->assertJsonPath('data.0.state', 'IMPORTED');
     expect($this->account->fresh()->synced_at)->not->toBeNull();
 });
+
+it('checks a saved launch draft through read-only Meta requests', function () {
+    adsFake();
+    $draft = savedAdsDraft($this->account);
+    $this->getJson('/api/v1/ads/campaigns/'.$draft->uuid.'/launch-check')
+        ->assertOk()
+        ->assertJsonCount(4, 'data.checks')
+        ->assertJsonPath('data.checks.0.passed', true)
+        ->assertJsonPath('data.checks.3.passed', true);
+    Http::assertNotSent(fn ($request) => $request->method() !== 'GET');
+    expect($draft->fresh()->state)->toBe('DRAFT');
+});

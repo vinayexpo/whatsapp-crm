@@ -6,13 +6,17 @@ use App\Concerns\PaginatesRequests;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ContactResource;
 use App\Models\ActivityLog;
+use App\Models\Company;
 use App\Models\Contact;
 use App\Models\PipelineStage;
 use App\Models\Tag;
+use App\Services\Ai\ConversationLanguage;
 use App\Services\Phonebook\ContactSpreadsheetExporter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -114,6 +118,8 @@ class ContactController extends Controller
         $this->authorize('update', $contact);
 
         $data = $request->validate([
+            'whatsappDestination' => ['sometimes', 'required', 'regex:/^[1-9][0-9]{7,14}$/D'],
+            'preferredLanguage' => ['sometimes', 'nullable', Rule::in(array_keys(ConversationLanguage::LANGUAGES))],
             'name' => ['sometimes', 'string', 'max:255'],
             'avatarUrl' => ['sometimes', 'nullable', 'string'],
             'phone' => ['sometimes', 'nullable', 'string', 'max:255'],
@@ -123,6 +129,7 @@ class ContactController extends Controller
         ]);
 
         $map = [
+            'preferredLanguage' => 'preferred_language',
             'name' => 'name',
             'avatarUrl' => 'avatar_url',
             'phone' => 'phone',
@@ -138,7 +145,26 @@ class ContactController extends Controller
             }
         }
 
-        $contact->update($updates);
+        if (isset($data['whatsappDestination'])) {
+            $destination = $data['whatsappDestination'];
+            DB::transaction(function () use ($contact, $destination, $updates): void {
+                if ($contact->company_id !== null) {
+                    Company::query()->lockForUpdate()->findOrFail($contact->company_id);
+                }
+                $locked = Contact::query()->lockForUpdate()->findOrFail($contact->id);
+                $existing = Contact::query()->where('company_id', $locked->company_id)
+                    ->where('channel', 'whatsapp')->where('handle', $destination)->whereKeyNot($locked->id)->exists();
+                if ($locked->channel !== 'whatsapp' || $existing || preg_match('/^[1-9][0-9]{7,14}$/D', $locked->handle ?? '')) {
+                    throw ValidationException::withMessages([
+                        'whatsappDestination' => 'Enter an unused WhatsApp number for a contact without a valid WhatsApp destination.',
+                    ]);
+                }
+                $locked->update([...$updates, 'handle' => $destination, 'phone' => $destination]);
+            });
+            $contact->refresh();
+        } else {
+            $contact->update($updates);
+        }
 
         return response()->json(['data' => new ContactResource($contact->load('tags'))]);
     }

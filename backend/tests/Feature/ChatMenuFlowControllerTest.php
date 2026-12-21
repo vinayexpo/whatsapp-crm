@@ -261,3 +261,21 @@ it('rejects an empty-string prompt when generating a chat menu flow', function (
         'prompt' => '   ',
     ])->assertUnprocessable();
 });
+
+it('stores reusable menu choices without changing the menu nodes', function () {
+    $company = Company::factory()->create();
+    $admin = User::factory()->create(['company_id' => $company->id]);
+    $admin->assignRole('admin');
+    $menu = ChatMenuFlow::factory()->create(['company_id' => $company->id]);
+    $path = "/api/v1/chat-menu-flows/{$menu->uuid}/preview-cases";
+    $nodes = $menu->nodes;
+
+    $this->actingAs($admin)->postJson($path, [
+        'name' => 'Order support',
+        'steps' => ['order', 'condition:0'],
+        'expectedNode' => 'support',
+        'expected' => 'We can help.',
+    ])->assertOk()->assertJsonPath('data.0.steps.1', 'condition:0');
+    $this->getJson($path)->assertOk()->assertJsonPath('data.0.expectedNode', 'support');
+    expect($menu->fresh()->nodes)->toBe($nodes);
+});

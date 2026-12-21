@@ -131,8 +131,10 @@ function AdsWorkspace() {
   const [accountEditor, setAccountEditor] = useState<AdAccount | null | undefined>(),
     [draft, setDraft] = useState<AdCampaign | null | undefined>(),
     [selected, setSelected] = useState<AdCampaign | null>(null),
-    [detail, setDetail] = useState<AdHierarchy | null>(null),
+    [detail, setDetail] = useState<{ id: string; hierarchy: AdHierarchy } | null>(null),
     [detailBusy, setDetailBusy] = useState(false),
+    [checkingDraft, setCheckingDraft] = useState(false),
+    [launchCheck, setLaunchCheck] = useState<{ id: string; result: Awaited<ReturnType<typeof metaAdsApi.launchCheck>> } | null>(null),
     [confirm, setConfirm] = useState<Confirmation | null>(null);
   const account = accounts.find((a) => a.id === accountId);
   const load = useCallback(async () => {
@@ -176,7 +178,7 @@ function AdsWorkspace() {
       await run();
       setNotice(message);
       await load();
-      if (selected?.remoteId) setDetail(await metaAdsApi.details(selected.id));
+      if (selected?.remoteId) setDetail({ id: selected.id, hierarchy: await metaAdsApi.details(selected.id) });
       return true;
     } catch (e) {
       setError(errorText(e));
@@ -187,14 +189,32 @@ function AdsWorkspace() {
   }
   async function show(c: AdCampaign) {
     setSelected(c);
+    setLaunchCheck(null);
+    setError("");
     setDetail(null);
+    if (!c.remoteId) {
+      setDetailBusy(false);
+      return;
+    }
     setDetailBusy(true);
     try {
-      setDetail(await metaAdsApi.details(c.id));
+      setDetail({ id: c.id, hierarchy: await metaAdsApi.details(c.id) });
     } catch (e) {
       setError(errorText(e));
     } finally {
       setDetailBusy(false);
+    }
+  }
+  async function checkDraft(id: string) {
+    setCheckingDraft(true);
+    setError("");
+    setLaunchCheck(null);
+    try {
+      setLaunchCheck({ id, result: await metaAdsApi.launchCheck(id) });
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setCheckingDraft(false);
     }
   }
   function campaignAction(c: AdCampaign, status: string) {
@@ -758,6 +778,28 @@ function AdsWorkspace() {
                 }}
               />
             )}
+            {selected?.state === "DRAFT" && selected.specification && (
+              <Stack spacing={1}>
+                <Button variant="outlined" sx={{ alignSelf: "flex-start" }} disabled={checkingDraft} onClick={() => void checkDraft(selected.id)}>
+                  {checkingDraft ? "Checking draft…" : "Check draft before launch"}
+                </Button>
+                {launchCheck?.id === selected.id && (
+                  <Stack spacing={1} aria-live="polite">
+                    <Typography variant="caption">Checked {when(launchCheck.result.checkedAt)}. Meta review starts after submission.</Typography>
+                    {launchCheck.result.checks.map(check => (
+                      <Alert key={check.label} severity={check.passed ? "success" : "warning"}>
+                        <strong>{check.label}</strong><br />{check.detail}
+                      </Alert>
+                    ))}
+                  </Stack>
+                )}
+              </Stack>
+            )}
+            {selected?.remoteId && (
+              <Typography variant="body2">
+                Meta delivery status · {String(selected.metaSnapshot?.campaign?.effective_status || selected.status || "Awaiting sync").replaceAll("_", " ")}
+              </Typography>
+            )}
             {selected?.specification && (
               <Box>
                 <Typography variant="h6">Saved campaign settings</Typography>
@@ -776,11 +818,11 @@ function AdsWorkspace() {
             {detailBusy ? (
               <CircularProgress aria-label="Loading ad sets and ads" />
             ) : (
-              detail &&
+              detail && detail.id === selected?.id &&
               (
                 [
-                  ["Ad sets", detail.adsets, "adset"],
-                  ["Ads", detail.ads, "ad"],
+                  ["Ad sets", detail.hierarchy.adsets, "adset"],
+                  ["Ads", detail.hierarchy.ads, "ad"],
                 ] as const
               ).map(([title, rows, kind]) => (
                 <Box key={title}>
@@ -792,7 +834,7 @@ function AdsWorkspace() {
                     <Paper variant="outlined" key={row.id} sx={{ p: 2, mb: 2 }}>
                       <Typography sx={{ fontWeight: 700 }}>{row.name}</Typography>
                       <Typography variant="body2" color="text.secondary">
-                        {row.effective_status} · {row.id}
+                        {kind === "ad" ? "Review / delivery" : "Delivery"} · {(row.effective_status || row.status).replaceAll("_", " ")} · {row.id}
                         {row.daily_budget
                           ? ` · ${money(Number(row.daily_budget) / 100, account?.currency ?? "INR")}/day`
                           : ""}

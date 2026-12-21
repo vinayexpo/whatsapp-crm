@@ -32,6 +32,7 @@ class Chatbot extends Model
             'allowed_origins' => 'array',
             'general_fallback_enabled' => 'boolean',
             'channels' => 'array',
+            'preview_cases' => 'array',
         ];
     }
 

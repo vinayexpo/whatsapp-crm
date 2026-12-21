@@ -14,7 +14,7 @@ export function mergeMessages(current: Message[], incoming: Message[]): Message[
     const status = previous && STATUS_RANK[previous.status] > STATUS_RANK[message.status]
       ? previous.status
       : message.status;
-    messages.set(message.id, { ...previous, ...message, status });
+    messages.set(message.id, { ...previous, ...message, status, ...(previous?.replyRouting && !message.replyRouting ? { replyRouting: previous.replyRouting } : {}) });
   }
   return [...messages.values()];
 }

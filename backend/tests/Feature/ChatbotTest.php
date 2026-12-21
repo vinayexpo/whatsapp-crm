@@ -470,3 +470,18 @@ it('tests saved chatbot training with an isolated transcript and company languag
     $foreign = Chatbot::factory()->create(['company_id' => Company::factory()->create()->id]);
     $this->postJson('/api/v1/chatbots/'.$foreign->uuid.'/preview', ['channel' => 'whatsapp', 'message' => 'Hello'])->assertNotFound();
 });
+
+it('keeps saved chatbot tests scoped to their configuration and company', function () {
+    $company = Company::factory()->create();
+    $admin = User::factory()->create(['company_id' => $company->id]);
+    $admin->assignRole('admin');
+    $bot = Chatbot::factory()->create(['company_id' => $company->id, 'channels' => ['whatsapp']]);
+    $other = Chatbot::factory()->create(['company_id' => Company::factory()->create()->id]);
+    $path = "/api/v1/chatbots/{$bot->uuid}/preview-cases";
+    $case = ['name' => 'Pricing', 'channel' => 'whatsapp', 'message' => 'What is the price?', 'expected' => '500'];
+
+    $id = $this->actingAs($admin)->postJson($path, $case)->assertOk()->json('data.0.id');
+    $this->getJson($path)->assertOk()->assertJsonPath('data.0.expected', '500');
+    $this->getJson("/api/v1/chatbots/{$other->uuid}/preview-cases")->assertNotFound();
+    $this->deleteJson($path.'/'.$id)->assertOk()->assertJsonCount(0, 'data');
+});

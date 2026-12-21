@@ -25,6 +25,7 @@ class MessageResource extends JsonResource
             'attachmentType' => $this->attachment_type,
             'attachmentName' => $this->attachment_name,
             'buttons' => $this->buttons,
+            'replyRouting' => $this->reply_routing,
         ];
     }
 }

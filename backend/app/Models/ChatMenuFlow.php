@@ -28,6 +28,7 @@ class ChatMenuFlow extends Model
     {
         return [
             'nodes' => 'array',
+            'preview_cases' => 'array',
         ];
     }
 

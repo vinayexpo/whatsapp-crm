@@ -33,7 +33,7 @@ export function WorkflowsPanel(){
  {conflicts && <Paper variant="outlined" sx={{p:2}}><Stack spacing={1}>
    <Typography variant="h6">Reply conflicts</Typography>
    <Alert severity={conflicts.overlap ? "warning" : "info"}>
-     {conflicts.overlap ? "Multiple rules can respond to this sample." : "No overlapping reply rules matched this sample."}
+     {conflicts.overlap ? "Multiple rules matched this sample." : "No overlapping reply rules matched this sample."}
    </Alert>
    {conflicts.candidates.map((candidate, index) => <Typography key={index} variant="body2">
      {candidate.kind} ? {candidate.name}. {candidate.detail}

@@ -242,6 +242,62 @@ class MetaAdsController extends Controller
         });
     }
 
+    public function launchCheck(Request $request, string $id, AdsConfiguration $configuration, MetaAdsService $meta)
+    {
+        $this->access($request, true);
+        $campaign = $this->campaign($request, $id);
+        abort_unless($campaign->state === 'DRAFT' && $campaign->specification, 422, 'Save a local draft first.');
+
+        $spec = $campaign->specification;
+        $platforms = $spec['placements'];
+        foreach ([$spec, ...($spec['additionalAdSets'] ?? [])] as $adSet) {
+            if (($adSet['destination'] ?? $spec['destination']) === 'whatsapp') {
+                $platforms[] = 'whatsapp';
+            }
+            $platforms = array_merge($platforms, $adSet['placements'] ?? []);
+        }
+
+        $checks = [];
+        $check = function (string $label, callable $test) use (&$checks): void {
+            try {
+                $detail = $test();
+                $checks[] = ['label' => $label, 'passed' => true, 'detail' => $detail];
+            } catch (ValidationException $exception) {
+                $checks[] = ['label' => $label, 'passed' => false, 'detail' => collect($exception->errors())->flatten()->implode(' ')];
+            }
+        };
+        $check('Account and linked identities', function () use ($meta, $campaign, $platforms) {
+            $remote = $meta->verify($campaign->account, persist: false, requiredPlatforms: $platforms);
+
+            if (! $campaign->account->verified_at) {
+                $this->error('Meta returned the selected identities. Verify the ad account on the Accounts tab before publishing.');
+            }
+
+            return $remote['account'].' · '.$remote['page'];
+        });
+        $check('Schedule', function () use ($spec) {
+            foreach ([$spec, ...($spec['additionalAdSets'] ?? [])] as $adSet) {
+                if (strtotime($adSet['endAt'] ?? $spec['endAt']) <= time()) {
+                    $this->error('Update the expired schedule for each affected ad set.');
+                }
+            }
+
+            return 'All ad sets have a future end time.';
+        });
+        $check('Placements and destinations', function () use ($configuration, $campaign, $spec) {
+            $configuration->validate($campaign->account, $spec);
+
+            return 'The selected placements and destinations are compatible with the saved draft.';
+        });
+        $check('Creative and selected Meta assets', function () use ($configuration, $campaign, $spec) {
+            $configuration->validate($campaign->account, $spec, true);
+
+            return 'The draft settings and selected Meta library assets passed the available checks. Meta checks the actual creative during review.';
+        });
+
+        return response()->json(['data' => ['checks' => $checks, 'checkedAt' => now()->toIso8601String()]]);
+    }
+
     public function details(Request $r, string $id, MetaAdsService $s)
     {
         $this->access($r);

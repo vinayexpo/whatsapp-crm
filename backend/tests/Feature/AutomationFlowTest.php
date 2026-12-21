@@ -310,3 +310,40 @@ it('lists all synced whatsapp flows across connections', function () {
     $response->assertOk();
     expect($response->json('data'))->toHaveCount(1);
 });
+
+it('chooses one immediate reply and preserves non-reply actions when automations overlap', function () {
+    AutomationFlow::factory()->create([
+        'name' => 'Catch all',
+        'status' => 'active',
+        'trigger' => ['type' => 'new-message', 'channel' => 'whatsapp'],
+        'actions' => [
+            ['type' => 'send-message', 'value' => 'Generic reply'],
+            ['type' => 'add-tag', 'value' => 'Visited'],
+        ],
+    ]);
+    AutomationFlow::factory()->create([
+        'name' => 'Pricing rule',
+        'status' => 'active',
+        'trigger' => ['type' => 'keyword', 'channel' => 'whatsapp', 'keyword' => 'price'],
+        'actions' => [
+            ['type' => 'send-message', 'value' => 'Pricing reply'],
+            ['type' => 'send-message', 'value' => 'Extra reply'],
+        ],
+    ]);
+    $contact = Contact::factory()->create(['channel' => 'whatsapp']);
+    $conversation = Conversation::factory()->create(['contact_id' => $contact->id, 'channel' => 'whatsapp']);
+    $message = Message::factory()->create([
+        'conversation_id' => $conversation->id,
+        'direction' => 'inbound',
+        'sent_at' => now(),
+        'text' => 'What is the price?',
+    ]);
+
+    $job = new EvaluateAutomationFlows($conversation->id, $message->id, false, routeReply: true);
+    $job->handle();
+    $job->handle();
+
+    expect($message->fresh()->reply_routing['name'])->toBe('Pricing rule');
+    expect($conversation->messages()->where('direction', 'outbound')->sole()->text)->toBe('Pricing reply');
+    expect($contact->tags()->where('name', 'Visited')->exists())->toBeTrue();
+});

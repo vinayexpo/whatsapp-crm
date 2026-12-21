@@ -234,3 +234,16 @@ it('lists pipeline stages in position order', function () {
     expect($response->json('data.0.id'))->toBe('new-lead');
     expect($response->json('data'))->toHaveCount(6);
 });
+
+it('repairs a missing WhatsApp destination and persists the campaign language correction', function () {
+    $admin = actingAsRole('admin');
+    $contact = Contact::factory()->create(['channel' => 'whatsapp', 'handle' => 'invalid']);
+    $path = "/api/v1/contacts/{$contact->uuid}";
+
+    $this->actingAs($admin)->patchJson($path, ['whatsappDestination' => '919876543210', 'preferredLanguage' => 'te'])
+        ->assertOk()->assertJsonPath('data.handle', '919876543210');
+    expect($contact->fresh()->preferred_language)->toBe('te');
+
+    $this->patchJson($path, ['whatsappDestination' => '919876543211'])->assertUnprocessable();
+    expect($contact->fresh()->handle)->toBe('919876543210');
+});
