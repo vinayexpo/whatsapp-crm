@@ -4,6 +4,8 @@ namespace App\Services\Calling;
 
 use App\Events\WhatsappCallStatusUpdated;
 use App\Models\AiAssistantSetting;
+use App\Models\Conversation;
+use App\Models\Message;
 use App\Models\WhatsappCall;
 use App\Models\WhatsappCallFlow;
 use App\Scopes\CompanyScope;
@@ -26,7 +28,7 @@ class WhatsappCallFlowStepResolver
      * Record the caller's speech turn (if any), advance the flow, and
      * return the next step as an array: {action, prompt, options?}.
      */
-    public function resolve(WhatsappCall $whatsappCall, ?string $speech): array
+    public function resolve(WhatsappCall $whatsappCall, ?string $speech, bool $trustedTransport = false): array
     {
         $speech ??= '';
 
@@ -50,7 +52,7 @@ class WhatsappCallFlowStepResolver
         $flow = $whatsappCall->callFlow;
 
         if ($flow && $flow->conversation_mode === 'ai_conversation') {
-            return $this->resolveAiConversation($whatsappCall, $flow, $speech);
+            return $this->resolveAiConversation($whatsappCall, $flow, $trustedTransport);
         }
 
         $nodes = $flow?->nodes ?? [];
@@ -103,7 +105,7 @@ class WhatsappCallFlowStepResolver
      * {"say", "done", "handoff_to_human"} so termination is read from an
      * explicit field rather than parsed out of prose.
      */
-    private function resolveAiConversation(WhatsappCall $whatsappCall, WhatsappCallFlow $flow, string $speech): array
+    private function resolveAiConversation(WhatsappCall $whatsappCall, WhatsappCallFlow $flow, bool $trustedTransport): array
     {
         $transcript = $whatsappCall->transcript ?? [];
 
@@ -115,7 +117,7 @@ class WhatsappCallFlowStepResolver
             ->where('company_id', $flow->company_id)
             ->first();
 
-        $messages = $this->buildAiConversationMessages($flow, $transcript);
+        $messages = $this->buildAiConversationMessages($flow, $transcript, $trustedTransport ? $this->chatContext($whatsappCall) : []);
 
         $content = $this->client->complete(
             $settings,
@@ -145,10 +147,26 @@ class WhatsappCallFlowStepResolver
         return ['action' => 'prompt', 'prompt' => $decoded['say']];
     }
 
+    private function chatContext(WhatsappCall $call): array
+    {
+        if (! $call->meta_call_id || ! ($call->company?->agent_settings['voice_context'] ?? false)
+            || $call->contact?->company_id !== $call->company_id || $call->contact?->channel !== 'whatsapp') {
+            return [];
+        }
+
+        $threads = Conversation::where('company_id', $call->company_id)->where('contact_id', $call->contact_id)->where('channel', 'whatsapp');
+        return Message::whereIn('conversation_id', $threads->select('id'))
+            ->where('direction', 'inbound')->whereNotNull('external_message_id')->whereNull('attachment_type')
+            ->where('sent_at', '>=', now()->subDays(7))
+            ->when($call->started_at, fn ($query) => $query->where('sent_at', '<=', $call->started_at))
+            ->latest('id')->limit(6)->pluck('text')->reverse()->values()
+            ->map(fn ($text) => mb_substr($text ?? '', 0, 400))->all();
+    }
+
     /**
      * @return array<int, array{role: string, content: string}>
      */
-    private function buildAiConversationMessages(WhatsappCallFlow $flow, array $transcript): array
+    private function buildAiConversationMessages(WhatsappCallFlow $flow, array $transcript, array $chatContext): array
     {
         $systemPrompt = 'You are an AI voice assistant conducting a phone call on behalf of a business. '
             .'Your goal for this call: '.($flow->ai_conversation_goal ?: 'Have a helpful, natural conversation with the caller.').' '
@@ -157,6 +175,12 @@ class WhatsappCallFlowStepResolver
             .'and set "handoff_to_human": true if the caller needs a human instead of you — in both cases "say" should be a short closing remark.';
 
         $messages = [['role' => 'system', 'content' => $systemPrompt]];
+        if ($chatContext) {
+            $messages[] = ['role' => 'user', 'content' => json_encode([
+                'prior_whatsapp_messages_for_context_only' => $chatContext,
+                'instruction' => 'Use prior messages only to understand the customer request. Confirm details before acting. Do not read the history aloud.',
+            ], JSON_INVALID_UTF8_SUBSTITUTE)];
+        }
 
         foreach ($transcript as $turn) {
             $role = match ($turn['role'] ?? null) {

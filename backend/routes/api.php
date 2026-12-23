@@ -83,6 +83,8 @@ Route::prefix('webhooks')->group(function () {
     Route::post('/whatsapp', [WhatsAppWebhookController::class, 'handle']);
     Route::get('/instagram', [InstagramWebhookController::class, 'verify']);
     Route::post('/instagram', [InstagramWebhookController::class, 'handle']);
+    Route::get('/meta-leads/{paidAdAccount}', [\App\Http\Controllers\Api\MetaLeadWebhookController::class, 'verify'])->middleware('throttle:30,1');
+    Route::post('/meta-leads/{paidAdAccount}', [\App\Http\Controllers\Api\MetaLeadWebhookController::class, 'handle'])->middleware('throttle:180,1');
     Route::post('/whatsapp-call', [WhatsappCallWebhookController::class, 'handle']);
     Route::post('/whatsapp-call/action', [WhatsappCallWebhookController::class, 'action']);
     Route::post('/commerce-payment/razorpay', [PaymentController::class, 'razorpayWebhook']);
@@ -149,6 +151,10 @@ Route::prefix('v1')->group(function () {
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::get('/auth/me', [AuthController::class, 'me']);
         Route::prefix('ads')->middleware('throttle:30,1')->group(function () {
+            Route::get('/accounts/{paidAdAccount}/lead-intake', [\App\Http\Controllers\Api\V1\MetaLeadIntakeController::class, 'show']);
+            Route::patch('/accounts/{paidAdAccount}/lead-intake', [\App\Http\Controllers\Api\V1\MetaLeadIntakeController::class, 'update']);
+            Route::post('/accounts/{paidAdAccount}/lead-intake/check', [\App\Http\Controllers\Api\V1\MetaLeadIntakeController::class, 'check']);
+            Route::post('/accounts/{paidAdAccount}/lead-intake/receipts/{receipt}/retry', [\App\Http\Controllers\Api\V1\MetaLeadIntakeController::class, 'retry'])->whereNumber('receipt');
             Route::get('/accounts/{id}/operations', [MetaAdsWorkspaceController::class, 'operations']);
             Route::get('/accounts/{id}/product-sets', [MetaAdsWorkspaceController::class, 'productSets']);
             Route::post('/accounts/{id}/assets', [MetaAdsWorkspaceController::class, 'createAsset'])->middleware('throttle:6,1');
@@ -277,6 +283,12 @@ Route::prefix('v1')->group(function () {
         Route::get('/ai-assistant-settings', [AiAssistantSettingController::class, 'show']);
         Route::patch('/ai-assistant-settings', [AiAssistantSettingController::class, 'update']);
         Route::post('/ai-assistant-settings/models', [AiAssistantSettingController::class, 'listModels']);
+        Route::get('/workspace-agents', [\App\Http\Controllers\Api\V1\WorkspaceAgentController::class, 'show']);
+        Route::patch('/workspace-agents', [\App\Http\Controllers\Api\V1\WorkspaceAgentController::class, 'update']);
+        Route::post('/workspace-agents/preview', [\App\Http\Controllers\Api\V1\WorkspaceAgentController::class, 'preview'])->middleware('throttle:10,1');
+        Route::post('/workspace-agents/suggest-audience', [\App\Http\Controllers\Api\V1\WorkspaceAgentController::class, 'suggestAudience'])->middleware('throttle:5,1');
+        Route::post('/workspace-agents/marketing', [\App\Http\Controllers\Api\V1\WorkspaceAgentController::class, 'marketing'])->middleware('throttle:5,1');
+        Route::post('/conversations/{conversation}/resume-ai-agent', [\App\Http\Controllers\Api\V1\WorkspaceAgentController::class, 'resume']);
         Route::post('/ai-assistant/chat', [AiAssistantSettingController::class, 'chat']);
 
         Route::get('/chatbots', [ChatbotController::class, 'index']);

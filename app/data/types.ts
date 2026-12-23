@@ -72,6 +72,7 @@ export interface ConversationContact {
 }
 
 export interface Conversation {
+  agentPaused?: boolean;
   id: string;
   contactId: string;
   contact?: ConversationContact | null;

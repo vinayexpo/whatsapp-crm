@@ -42,7 +42,7 @@ import { QUICK_REPLIES } from "~/data/types";
 import type { AiAssistantSettings, Contact, Conversation, Message, TeamMember } from "~/data/types";
 import { formatTime } from "~/utils/format";
 import { useAiChatCompletion } from "~/hooks/use-ai-chat-completion";
-import { apiClient } from "~/utils/api-client";
+import { apiClient, apiRequest } from "~/utils/api-client";
 import { WhatsappText } from "~/utils/whatsapp-text";
 import { WhatsappCallSummary } from "./whatsapp-call-summary";
 import { WhatsappCallPanel } from "./whatsapp-call-panel";
@@ -297,6 +297,7 @@ export function ChatWindow({
         />
       )}
 
+      {conversation.agentPaused && <AgentHandoff key={conversation.id} conversationId={conversation.id} />}
       {supportsTranslation && <InboxLanguageControls key={`language-${conversation.id}`} conversationId={conversation.id} draft={draft} onInsert={setDraft} readingLanguage={agentLanguage} onAgentLanguage={setAgentLanguage} />}
       <ProductivityTools key={`tools-${conversation.id}`} conversationId={conversation.id} contactId={contact.id} contactName={contact.name} draft={draft} onInsert={setDraft} />
       <TeamCollaboration key={conversation.id} conversationId={conversation.id} draft={draft} teamMembers={teamMembers} />
@@ -685,4 +686,27 @@ export function ChatWindow({
       </Dialog>
     </Box>
   );
+}
+
+function AgentHandoff({ conversationId }: { conversationId: string }) {
+  const [resumed, setResumed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (resumed) return null;
+
+  async function resume() {
+    setBusy(true);
+    try {
+      await apiRequest("/api/v1/conversations/" + conversationId + "/resume-ai-agent", { method: "POST" });
+      setResumed(true);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not resume the AI agent.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <Alert severity={error ? "error" : "info"} action={<Button disabled={busy} onClick={() => void resume()}>Resume AI agent</Button>}>
+    {error || "AI replies are paused while your team handles this conversation."}
+  </Alert>;
 }

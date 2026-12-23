@@ -258,3 +258,32 @@ it('still walks fixed nodes unaffected when conversation_mode is scripted', func
     $response->assertOk()->assertJsonPath('action', 'prompt');
     Http::assertNothingSent();
 });
+
+it('shares context only with the trusted calling service and assigns a call handoff', function () {
+    $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+    $company = Company::factory()->create();
+    $owner = \App\Models\User::factory()->create(['company_id' => $company->id, 'status' => 'active']);
+    $owner->assignRole('admin');
+    $company->forceFill(['agent_settings' => ['voice_context' => true, 'owner_id' => $owner->id]])->save();
+    $contact = \App\Models\Contact::factory()->create(['company_id' => $company->id, 'channel' => 'whatsapp']);
+    $thread = \App\Models\Conversation::factory()->create(['company_id' => $company->id, 'contact_id' => $contact->id, 'channel' => 'whatsapp']);
+    \App\Models\Message::factory()->create([
+        'conversation_id' => $thread->id, 'direction' => 'inbound', 'external_message_id' => 'wamid.context-test',
+        'attachment_type' => null, 'sent_at' => now()->subMinute(), 'text' => 'Please find a Saturday showing.',
+    ]);
+    $flow = WhatsappCallFlow::factory()->create(['company_id' => $company->id, 'conversation_mode' => 'ai_conversation']);
+    createAiAssistantSettingForCompany($company->id);
+    $call = WhatsappCall::factory()->create([
+        'company_id' => $company->id, 'contact_id' => $contact->id, 'conversation_id' => null,
+        'whatsapp_call_flow_id' => $flow->id, 'meta_call_id' => 'wacid.context', 'status' => 'in_progress',
+    ]);
+    fakeAiConversationCompletion(['say' => 'I will ask our team to help.', 'done' => true, 'handoff_to_human' => true]);
+    $this->postJson('/api/webhooks/whatsapp-call/action', ['call_id' => 'wacid.context', 'speech' => 'Hello'])->assertForbidden();
+    Http::assertNothingSent();
+    app(\App\Services\Calling\WhatsappCallFlowStepResolver::class)->resolve($call, 'Please ask your team.', trustedTransport: true);
+    Http::assertSent(fn ($request) => str_contains($request->body(), 'Please find a Saturday showing.'));
+    $call->update(['status' => 'completed']);
+    app(\App\Services\Calling\WhatsappCallFinalizer::class)->finalize($call->fresh());
+    expect($thread->fresh()->agent_paused_at)->not->toBeNull();
+    expect(\App\Models\FollowUpTask::where('company_id', $company->id)->sole()->owner_id)->toBe($owner->id);
+});

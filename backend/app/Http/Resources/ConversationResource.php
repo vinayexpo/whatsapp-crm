@@ -27,6 +27,7 @@ class ConversationResource extends JsonResource
             ] : null),
             'channel' => $this->channel,
             'status' => $this->status,
+            'agentPaused' => $this->agent_paused_at !== null,
             'unreadCount' => $this->unread_count,
             'lastMessagePreview' => $latestMessage?->text ?? '',
             'lastMessageAt' => $this->last_message_at?->toIso8601String(),

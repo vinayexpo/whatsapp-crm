@@ -44,7 +44,7 @@ class SidecarCallController extends Controller
     {
         $speech = $request->input('speech', '');
 
-        return response()->json($resolver->resolve($whatsappCall, $speech));
+        return response()->json($resolver->resolve($whatsappCall, $speech, trustedTransport: true));
     }
 
     public function sessionEvent(Request $request, WhatsappCall $whatsappCall): JsonResponse

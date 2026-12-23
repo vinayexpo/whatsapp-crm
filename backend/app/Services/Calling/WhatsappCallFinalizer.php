@@ -8,6 +8,7 @@ use App\Events\WhatsappCallStatusUpdated;
 use App\Models\Message;
 use App\Models\User;
 use App\Models\WhatsappCall;
+use App\Services\Ai\WorkspaceAgents;
 use App\Services\Notifications\NotificationDispatchService;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
@@ -54,6 +55,8 @@ class WhatsappCallFinalizer
                 'last_message_at' => $message->sent_at,
                 'unread_count' => $conversation->unread_count + 1,
             ]);
+
+            app(WorkspaceAgents::class)->handoffCall($whatsappCall, $conversation);
 
             return [$conversation, $message];
         });

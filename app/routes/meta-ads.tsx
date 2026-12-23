@@ -1,3 +1,4 @@
+import { MetaLeadIntake } from "~/components/meta-ads/meta-lead-intake";
 import { AdsSetupChecklist } from "~/components/meta-ads/ads-setup-checklist";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
@@ -115,6 +116,7 @@ export default function MetaAds() {
   );
 }
 function AdsWorkspace() {
+  const [leadAccount, setLeadAccount] = useState<AdAccount | null>(null);
   const [aiOpen, setAiOpen] = useState(false),
     [proposal, setProposal] = useState<AdSpec | null>(null);
   const [accounts, setAccounts] = useState<AdAccount[]>([]),
@@ -454,6 +456,7 @@ function AdsWorkspace() {
                     Verify connection
                   </Button>
                   <Button onClick={() => setAccountEditor(a)}>Edit</Button>
+                  <Button onClick={() => setLeadAccount(a)}>Lead intake</Button>
                   <Button
                     color="error"
                     onClick={() =>
@@ -750,6 +753,7 @@ function AdsWorkspace() {
           </Button>
         </DialogActions>
       </Dialog>
+      {leadAccount && <MetaLeadIntake key={leadAccount.id} accountId={leadAccount.id} name={leadAccount.name} onClose={() => setLeadAccount(null)} />}
       <Dialog open={!!selected} onClose={() => setSelected(null)} maxWidth="md" fullWidth>
         <DialogTitle>{selected?.name}</DialogTitle>
         <DialogContent>

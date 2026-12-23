@@ -15,6 +15,7 @@ use App\Models\Message;
 use App\Models\Tag;
 use App\Models\User;
 use App\Models\WhatsappFlow;
+use App\Services\Ai\WorkspaceAgents;
 use App\Services\Commerce\CommerceMessageSender;
 use App\Services\Messaging\AutomationConditions;
 use App\Services\Messaging\MessagingDriverResolver;
@@ -84,7 +85,7 @@ class EvaluateAutomationFlows implements ShouldQueue
         $conversation = Conversation::query()->find($this->conversationId);
 
         if ($this->isNoReplyCheck) {
-            if (! $conversation) {
+            if (! $conversation || $conversation->agent_paused_at) {
                 return;
             }
 
@@ -96,6 +97,10 @@ class EvaluateAutomationFlows implements ShouldQueue
                 }
             }
 
+            return;
+        }
+
+        if ($conversation?->agent_paused_at) {
             return;
         }
 
@@ -163,6 +168,9 @@ class EvaluateAutomationFlows implements ShouldQueue
         }
 
         if (! $winner) {
+            if (app(WorkspaceAgents::class)->handle($conversation, $message)) {
+                return;
+            }
             match ($conversation->channel) {
                 'whatsapp' => GenerateChatbotWhatsAppReply::dispatch($conversation->id, $message->id),
                 'instagram' => GenerateChatbotInstagramReply::dispatch($conversation->id, $message->id),

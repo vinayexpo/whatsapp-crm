@@ -54,11 +54,12 @@ class CallTurnRecorder
     {
         $conversation = $whatsappCall->conversation;
 
-        if ($conversation) {
+        if ($conversation && $conversation->company_id === $whatsappCall->company_id && $conversation->contact_id === $whatsappCall->contact_id) {
             return $conversation;
         }
 
         $conversation = Conversation::withoutGlobalScopes()
+            ->where('company_id', $whatsappCall->company_id)
             ->where('contact_id', $whatsappCall->contact_id)
             ->where('channel', 'whatsapp_call')
             ->first();

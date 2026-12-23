@@ -29,6 +29,8 @@ class Conversation extends Model
             'first_agent_reply_at' => 'datetime',
             'resolved_at' => 'datetime',
             'no_reply_notified_at' => 'datetime',
+            'agent_paused_at' => 'datetime',
+            'agent_booking_offer' => 'array',
         ];
     }
 

@@ -75,6 +75,7 @@ class WhatsappCallWebhookController extends Controller
             return response()->noContent(404);
         }
 
+        abort_if($whatsappCall->company?->agent_settings['voice_context'] ?? false, 403);
         $speech = $request->input('speech', '');
 
         return response()->json($resolver->resolve($whatsappCall, $speech));

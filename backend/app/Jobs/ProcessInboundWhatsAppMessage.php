@@ -347,6 +347,9 @@ class ProcessInboundWhatsAppMessage implements ShouldQueue
             : app(CommerceOrderEngine::class)->handle($conversation, $message);
 
         if (! $handledByCommerce) {
+            if ($conversation->agent_paused_at) {
+                return;
+            }
             $handledByChatFlow = app(ChatMenuFlowEngine::class)->handle($conversation, $message);
 
             if (! $handledByChatFlow) {

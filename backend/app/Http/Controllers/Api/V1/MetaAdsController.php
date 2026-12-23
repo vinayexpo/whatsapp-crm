@@ -72,6 +72,9 @@ class MetaAdsController extends Controller
         }
         $a->fill(['name' => $v['name'], 'meta_account_id' => $v['metaAccountId'], 'page_id' => $v['pageId'], 'instagram_id' => $v['instagramId'] ?? null, 'whatsapp_number' => $v['whatsappNumber'] ?? null, 'verified_at' => null]);
         $a->readiness = null;
+        if ($a->isDirty('page_id')) {
+            $a->lead_settings = null;
+        }
         if (! empty($v['accessToken'])) {
             $a->access_token = $v['accessToken'];
         }
