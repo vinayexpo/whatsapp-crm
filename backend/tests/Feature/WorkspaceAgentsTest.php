@@ -94,3 +94,20 @@ it('restricts the marketing suggestion to existing workspace segments', function
         ->assertOk()->assertJsonPath('data.id', $segment->uuid);
     $this->postJson('/api/v1/workspace-agents/suggest-audience', $payload)->assertOk()->assertJsonPath('data.id', null);
 });
+
+it('runs read-only agent scenarios and restores an earlier workspace settings version', function () {
+    $this->actingAs($this->admin)->patchJson('/api/v1/workspace-agents', [
+        'roles' => ['support'], 'channels' => ['whatsapp'], 'owner' => $this->admin->uuid,
+    ])->assertOk();
+    $settings = '/api/v1/workspace-agents';
+    $version = $this->getJson($settings.'/releases')->assertOk()->json('data.releases.0.id');
+    $this->patchJson($settings, ['roles' => [], 'channels' => [], 'owner' => null])->assertOk();
+    $case = ['message' => 'human', 'expected' => 'handoff'];
+    $this->postJson($settings.'/scenarios', ['name' => 'Ask for a person', 'role' => 'support', 'steps' => [$case]])
+        ->assertOk()->assertJsonPath('data.scenarios.0.steps.0.message', 'human');
+    $this->postJson($settings.'/scenarios/step', [...$case, 'role' => 'support'])
+        ->assertOk()->assertJsonPath('data.passed', true);
+    expect($this->conversation->fresh()->agent_paused_at)->toBeNull();
+    $this->postJson($settings.'/releases/'.$version.'/restore')->assertOk();
+    $this->getJson($settings)->assertOk()->assertJsonPath('data.settings.roles.0', 'support');
+});

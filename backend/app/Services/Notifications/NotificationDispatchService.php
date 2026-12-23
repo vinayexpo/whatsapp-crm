@@ -49,13 +49,16 @@ class NotificationDispatchService
             }
         }
 
-        $notification = Notification::query()->create([
+        $notification = new Notification([
             'user_id' => $user->id,
             'type' => $type,
             'title' => $title,
             'body' => $body,
             'data' => $data,
         ]);
+
+        $notification->company_id = $user->company_id;
+        $notification->save();
 
         Event::dispatch(new NotificationCreated($notification));
 

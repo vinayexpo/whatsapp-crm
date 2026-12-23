@@ -40,6 +40,22 @@ class OperationsController extends Controller
         return response()->json(['data' => ApiConnection::where('company_id', $id)->get()->map(fn ($c) => ['id' => $c->uuid, 'label' => $c->label, 'channel' => $c->channel, 'status' => $c->status, 'lastWebhookAt' => $c->last_webhook_at?->toIso8601String(), 'lastInboundAt' => $c->last_inbound_at?->toIso8601String(), 'checkedAt' => $c->health_checked_at?->toIso8601String(), 'checks' => $c->health_details ?? []])]);
     }
 
+    public function integrationEvidence(Request $request, \App\Services\Operations\IntegrationMonitor $monitor)
+    {
+        $company = $this->company($request);
+        $lastLead = \App\Models\MetaLeadReceipt::where('company_id', $company)->whereIn('status', ['imported', 'review'])->latest('created_at')->first();
+        $lastCall = \App\Models\WhatsappCall::where('company_id', $company)->where('status', 'completed')->whereNotNull('meta_call_id')
+            ->whereNotNull('ended_at')->latest('ended_at')->first();
+
+        return response()->json(['data' => [
+            'lastLeadAt' => $lastLead?->created_at?->toIso8601String(),
+            'lastCallAt' => $lastCall?->ended_at?->toIso8601String(),
+            'queueLagMinutes' => $monitor->queueLagMinutes(),
+            'failedLeads' => \App\Models\MetaLeadReceipt::where('company_id', $company)->whereIn('status', ['failed', 'invalid'])
+                ->where('updated_at', '>=', now()->subDay())->count(),
+        ]]);
+    }
+
     public function check(Request $r, ApiConnection $apiConnection, ConnectionHealth $health)
     {
         abort_unless($apiConnection->company_id === $this->company($r), 404);

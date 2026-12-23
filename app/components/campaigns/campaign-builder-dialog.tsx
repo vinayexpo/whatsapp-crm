@@ -1,5 +1,6 @@
 import { CampaignCheckPanel, LanguageTemplateMap, type CampaignCheck } from "./campaign-preflight";
 import { apiRequest } from "~/utils/api-client";
+import Checkbox from "@mui/material/Checkbox";
 import { useEffect, useMemo, useState } from "react";
 import Dialog from "@mui/material/Dialog";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -109,6 +110,10 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
   const [contactFix, setContactFix] = useState<{ contact: Contact; phone: string; language: string } | null>(null);
   const [fixError, setFixError] = useState("");
   const [savingFix, setSavingFix] = useState(false);
+  const [testNumber, setTestNumber] = useState("");
+  const [testConfirmed, setTestConfirmed] = useState(false);
+  const [testStatus, setTestStatus] = useState("");
+  const [testing, setTesting] = useState(false);
   const [excludedContacts, setExcludedContacts] = useState<string[]>([]);
   const [check, setCheck] = useState<{ signature: string; result: CampaignCheck } | null>(null);
   const [checking, setChecking] = useState(false);
@@ -250,6 +255,9 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
     setSendOption("now");
     setLanguageTemplates({});
     setLanguageFallback(false);
+    setTestNumber("");
+    setTestConfirmed(false);
+    setTestStatus("");
     setExcludedContacts([]);
     setCheck(null);
     setCheckError("");
@@ -322,6 +330,25 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
       setFixError(error instanceof Error ? error.message : "Could not save the contact.");
     } finally {
       setSavingFix(false);
+    }
+  }
+
+  async function sendTest() {
+    if (!selectedTemplate || !testConfirmed || testing) return;
+    setTesting(true);
+    setTestStatus("");
+    try {
+      await apiRequest("/api/v1/campaigns/test-send", { method: "POST", body: JSON.stringify({
+        phone: testNumber.trim().replace(/^\+/, "").replace(/[ ()-]/g, ""),
+        confirm: testConfirmed, templateId: selectedTemplate.id, variables: templateVariableValues,
+        media: attachmentEnabled && attachmentSource === "url" ? attachmentUrl.trim() : null,
+      }) });
+      setTestStatus("Meta accepted the test. Check the delivery and buttons on your team device.");
+      setTestConfirmed(false);
+    } catch (error) {
+      setTestStatus(error instanceof Error ? error.message : "Could not send the test.");
+    } finally {
+      setTesting(false);
     }
   }
 
@@ -840,6 +867,20 @@ export function CampaignBuilderDialog({ open, onClose, onCreate, contacts, apiCo
               {channel === "whatsapp" && messageMode === "template" && selectedTemplate &&
                 <LanguageTemplateMap base={selectedTemplate} templates={templates} mapping={languageTemplates}
                   onMapping={setLanguageTemplates} fallback={languageFallback} onFallback={setLanguageFallback} />}
+              {channel === "whatsapp" && messageMode === "template" && selectedTemplate && (
+                <Paper variant="outlined" sx={{ p: 2 }}>
+                  <Stack spacing={1}>
+                    <Typography variant="subtitle2">Send a test to your team</Typography>
+                    <TextField label="Team WhatsApp number with country code" size="small" type="tel" value={testNumber}
+                      onChange={event => { setTestNumber(event.target.value); setTestConfirmed(false); setTestStatus(""); }} />
+                    <FormControlLabel control={<Checkbox checked={testConfirmed} onChange={event => setTestConfirmed(event.target.checked)} />}
+                      label="This team member agreed to receive the test" />
+                    <Button variant="outlined" sx={{ alignSelf: "flex-start" }} disabled={!testConfirmed || !testNumber.trim() || !variablesReady || testing}
+                      onClick={() => void sendTest()}>{testing ? "Sending test" : "Send one test message"}</Button>
+                    {testStatus && <Alert severity={testStatus.startsWith("Meta accepted") ? "success" : "error"}>{testStatus}</Alert>}
+                  </Stack>
+                </Paper>
+              )}
               <CampaignCheckPanel result={result} error={checkError} busy={checking} onCheck={checkAudience} onEdit={editContactIssue}
                 onExclude={id => setExcludedContacts(current =>
                   current.includes(id) ? current.filter(value => value !== id) : [...current, id])} />

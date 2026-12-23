@@ -8,9 +8,23 @@ type Check={name:string;ok:boolean;detail:string};
 type Connection={id:string;label:string;channel:string;status:string;lastWebhookAt:string|null;lastInboundAt:string|null;checkedAt:string|null;checks:Check[]};
 export function HealthPanel(){
  const state=useRemote<Connection[]>("/api/v1/operations/health");
+ const evidence=useRemote<{lastLeadAt:string|null;lastCallAt:string|null;queueLagMinutes:number|null;failedLeads:number}>("/api/v1/operations/integration-evidence");
  if(!state.data)return <Loading error={state.error} retry={state.load}/>;
  return <Stack spacing={3}><SectionHeading title="Connection health">Check provider access and inbound activity for this company. Provider checks are read-only and send no messages.</SectionHeading><Feedback error={state.error} notice={state.notice}/>
  <Alert severity="info">No recent webhook does not necessarily mean a fault. Send a test message from your own phone to verify incoming delivery end to end.</Alert>
+ <Paper variant="outlined" sx={{p:2}}>
+ <Stack spacing={1}>
+ <Typography variant="subtitle1">Integration activity</Typography>
+ <Feedback error={evidence.error} notice={evidence.notice}/>
+ {evidence.data&&<>
+ <Typography variant="body2">Last imported Meta lead: {formatDate(evidence.data.lastLeadAt)}</Typography>
+ <Typography variant="body2">Last completed WhatsApp call: {formatDate(evidence.data.lastCallAt)}</Typography>
+ <Typography variant="body2">Failed lead submissions in the last day: {evidence.data.failedLeads}</Typography>
+ <Typography variant="body2">Oldest waiting job: {evidence.data.queueLagMinutes === null ? "Not available for this queue" : evidence.data.queueLagMinutes + " min"}</Typography>
+ </>}
+ <Typography variant="body2" color="text.secondary">Send a lead from Meta's test tool and make a WhatsApp call from your team device. Refresh to confirm both were recorded.</Typography>
+ <Button sx={{alignSelf:"flex-start"}} onClick={()=>{void state.load();void evidence.load();}}>Refresh activity</Button>
+ </Stack></Paper>
  {!state.data.length&&<Typography>No connections yet. Connect your business account in Settings.</Typography>}
  {state.data.map(c=><Paper key={c.id} variant="outlined" sx={{p:{xs:2,md:3}}}><Stack spacing={2}>
  <Stack direction={{xs:"column",sm:"row"}} sx={{justifyContent:"space-between",gap:1.5,alignItems:{sm:"center"}}}><Box><Typography variant="subtitle1" sx={{fontWeight:700}}>{c.label}</Typography><Typography variant="body2" color="text.secondary">{c.channel} · {c.status}</Typography></Box><Button variant="outlined" disabled={state.busy} onClick={()=>state.act(`/api/v1/operations/health/${c.id}/check`,undefined,"POST","Provider checks updated.")}>Run diagnostics</Button></Stack>

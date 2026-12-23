@@ -142,7 +142,10 @@ export interface ImportSummary {
   created: number;
   attached: number;
   skipped: number;
-  errors: ImportError[];
+  errors: (ImportError & { values?: Record<string, string | null> })[];
+  headers?: string[];
+  linked?: number;
+  duplicates?: number;
 }
 
 export type WhatsappTemplateStatus = "draft" | "pending" | "approved" | "rejected";

@@ -69,9 +69,14 @@ class WorkspaceAgentController extends Controller
         $owner = empty($data['owner']) ? null : User::where('company_id', $company->id)->where('uuid', $data['owner'])
             ->where('status', 'active')->permission('conversations.reply')->firstOrFail();
         $stage = empty($data['stage']) ? null : PipelineStage::where('company_id', $company->id)->findOrFail($data['stage']);
-        $company->forceFill(['agent_settings' => [
+        $settings = [
             'roles' => $data['roles'], 'channels' => $data['channels'], 'owner_id' => $owner?->id, 'stage_id' => $stage?->id, 'voice_context' => (bool) ($data['voiceContext'] ?? false),
-        ]])->save();
+        ];
+        DB::transaction(function () use ($company, $settings, $request): void {
+            $locked = Company::query()->lockForUpdate()->findOrFail($company->id);
+            WorkspaceAgentReleaseController::record($locked, $settings, $request->user()->id);
+        });
+        $company->refresh();
 
         return $this->show($request);
     }

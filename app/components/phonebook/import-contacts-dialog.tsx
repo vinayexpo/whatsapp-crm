@@ -33,6 +33,12 @@ export function ImportContactsDialog({ open, onClose, folders, defaultFolderId, 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
+  const [preview, setPreview] = useState<{ key: string; file: File; result: ImportSummary } | null>(null);
+  const [mapping, setMapping] = useState<Record<string, string>>({});
+  const [country, setCountry] = useState("");
+  const [nationalLength, setNationalLength] = useState("10");
+  const previewKey = JSON.stringify([target, folderId, folderName, mapping, country, nationalLength]);
+  const canReview = !!file && (target === "new" ? !!folderName.trim() : !!folderId);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   function handleClose() {
@@ -42,6 +48,10 @@ export function ImportContactsDialog({ open, onClose, folders, defaultFolderId, 
     setFile(null);
     setError(null);
     setSummary(null);
+    setPreview(null);
+    setMapping({});
+    setCountry("");
+    setNationalLength("10");
     onClose();
   }
 
@@ -53,6 +63,43 @@ export function ImportContactsDialog({ open, onClose, folders, defaultFolderId, 
     }
   }
 
+  function options(source: File) {
+    return {
+      file: source, folderName: target === "new" ? folderName.trim() : undefined,
+      folderId: target === "existing" ? folderId : undefined, mapping,
+      countryCode: country.trim().replace(/^\+/, ""), nationalLength,
+    };
+  }
+
+  function downloadErrors(result: ImportSummary) {
+    const quote = (value: string) => {
+      const safe = /^[\s]*[=+@-]/.test(value) ? "'" + value : value;
+      return '"' + safe.replaceAll('"', '""') + '"';
+    };
+    const fields = ["name", "channel", "handle", "phone", "email"];
+    const rows = result.errors.map(row => [String(row.row), ...fields.map(field => row.values?.[field] ?? ""), row.message]);
+    const csv = [["Row", ...fields, "Reason"], ...rows].map(row => row.map(quote).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "phonebook-rejected-rows.csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function review() {
+    if (!file || !canReview) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      setPreview({ key: previewKey, file, result: await apiClient.previewPhonebookImport(options(file)) });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not preview the import.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleSubmit() {
     if (!file) return;
     if (target === "new" && !folderName.trim()) return;
@@ -61,11 +108,7 @@ export function ImportContactsDialog({ open, onClose, folders, defaultFolderId, 
     setSubmitting(true);
     setError(null);
     try {
-      const result = await apiClient.importContactsToFolder({
-        file,
-        folderName: target === "new" ? folderName.trim() : undefined,
-        folderId: target === "existing" ? folderId : undefined,
-      });
+      const result = await apiClient.importContactsToFolder(options(file));
       setSummary(result.summary);
       onImported(result);
     } catch (err) {
@@ -76,7 +119,7 @@ export function ImportContactsDialog({ open, onClose, folders, defaultFolderId, 
   }
 
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
+    <Dialog open={open} onClose={submitting ? undefined : handleClose} maxWidth="sm" fullWidth>
       <DialogTitle>Import Contacts</DialogTitle>
       <DialogContent>
         {error && (
@@ -161,9 +204,29 @@ export function ImportContactsDialog({ open, onClose, folders, defaultFolderId, 
                 type="file"
                 hidden
                 accept=".csv,.txt,.xlsx"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                onChange={(e) => { setFile(e.target.files?.[0] ?? null); setMapping({}); setPreview(null); }}
               />
             </Button>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+              <TextField label="Default country code (optional)" value={country} onChange={event => setCountry(event.target.value)} placeholder="+91" />
+              {country && <TextField label="Local number digits" type="number" value={nationalLength} onChange={event => setNationalLength(event.target.value)} />}
+            </Stack>
+            {!!preview?.result.headers?.length && <Stack spacing={1}>
+              <Typography variant="subtitle2">Map spreadsheet columns</Typography>
+              {["name", "channel", "handle", "phone", "email"].map(field => (
+                <TextField key={field} select size="small" label={field[0].toUpperCase() + field.slice(1) + " column"}
+                  value={mapping[field] ?? ""} onChange={event => setMapping(previous => ({ ...previous, [field]: event.target.value }))}>
+                  <MenuItem value="">Match header automatically</MenuItem>
+                  {preview.result.headers?.map((heading, index) => <MenuItem value={String(index)} key={index}>
+                    {heading || "Column " + (index + 1)}
+                  </MenuItem>)}
+                </TextField>
+              ))}
+            </Stack>}
+            {preview && (preview.key === previewKey && preview.file === file ? <Alert severity={preview.result.errors.length ? "warning" : "info"}>
+              {preview.result.created} new, {preview.result.linked ?? 0} linked, {preview.result.duplicates ?? 0} duplicates, {preview.result.errors.length} rejected.
+              {!!preview.result.errors.length && <Button size="small" onClick={() => downloadErrors(preview.result)}>Download rejected rows</Button>}
+            </Alert> : <Typography variant="body2">Preview again to apply your changes.</Typography>)}
           </Stack>
         )}
       </DialogContent>
@@ -174,12 +237,13 @@ export function ImportContactsDialog({ open, onClose, folders, defaultFolderId, 
           </Button>
         ) : (
           <>
-            <Button onClick={handleClose}>Cancel</Button>
+            <Button onClick={handleClose} disabled={submitting}>Cancel</Button>
+            <Button onClick={() => void review()} disabled={submitting || !canReview}>Preview</Button>
             <Button
               variant="contained"
               onClick={handleSubmit}
               disabled={
-                submitting || !file || (target === "new" ? !folderName.trim() : !folderId)
+                submitting || !canReview || preview?.key !== previewKey || preview.file !== file || !preview.result.attached
               }
             >
               Import

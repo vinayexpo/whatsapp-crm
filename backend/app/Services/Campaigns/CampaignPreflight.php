@@ -63,7 +63,7 @@ class CampaignPreflight
             && collect($variant->components ?? [])->every(fn ($part) => in_array($part['type'] ?? '', ['BODY', 'FOOTER'], true));
     }
 
-    private function variables(WhatsappTemplate $template): array
+    public function variables(WhatsappTemplate $template): array
     {
         preg_match_all('/\{\{\s*(\d+)\s*\}\}/', $template->body ?? '', $matches);
         $keys = array_map('strval', [...($template->variables ?? []), ...$matches[1]]);
@@ -102,7 +102,10 @@ class CampaignPreflight
                 ->whereHas('tags', fn ($query) => $query->where('name', $campaign->audience_tag));
         }
 
-        return $query->when(! $campaign->voice_agent_id && ! $campaign->whatsapp_call_flow_id && $campaign->channel !== 'both', fn ($query) => $query->where('contacts.channel', $campaign->channel));
+        return $query->when(! $campaign->voice_agent_id && ! $campaign->whatsapp_call_flow_id && $campaign->channel !== 'both', fn ($query) => $query->where('contacts.channel', $campaign->channel))
+            ->when($campaign->whatsappTemplate, fn ($query) => $query->with(['conversations' => fn ($threads) => $threads
+                ->where('company_id', $campaign->company_id)->where('channel', 'whatsapp')
+                ->orderBy('id')->select(['id', 'contact_id', 'api_connection_id'])]));
     }
 
     private function hasOpenServiceWindow(Contact $contact): bool
@@ -154,6 +157,15 @@ class CampaignPreflight
                 }
                 if (! $base || ! $template || ! $this->compatible($base, $template)) {
                     $reason = 'missing_language';
+                }
+            }
+            if (! $reason && $template && $template->api_connection_id && $contact->channel === 'whatsapp') {
+                $connection = $contact->relationLoaded('conversations')
+                    ? $contact->conversations->first()?->api_connection_id
+                    : $contact->conversations()->where('company_id', $campaign->company_id)
+                        ->where('channel', 'whatsapp')->orderBy('id')->value('api_connection_id');
+                if ($connection && (int) $connection !== (int) $template->api_connection_id) {
+                    $reason = 'sender_mismatch';
                 }
             }
             if (! $reason && $template) {

@@ -208,6 +208,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/contacts/{contact}/tags', [ContactController::class, 'addTag']);
 
         Route::get('/phonebook-folders/template', [PhonebookFolderController::class, 'template']);
+        Route::post('/phonebook-folders/import-preview', [PhonebookFolderController::class, 'previewImport'])->middleware('throttle:10,1');
         Route::post('/phonebook-folders/import', [PhonebookFolderController::class, 'import']);
         Route::get('/phonebook-folders', [PhonebookFolderController::class, 'index']);
         Route::post('/phonebook-folders', [PhonebookFolderController::class, 'store']);
@@ -238,6 +239,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/campaigns/dashboard', [CampaignController::class, 'dashboard']);
         Route::get('/campaigns', [CampaignController::class, 'index']);
         Route::post('/campaigns', [CampaignController::class, 'store']);
+        Route::post('/campaigns/test-send', \App\Http\Controllers\Api\V1\CampaignTestSendController::class)->middleware('throttle:3,1');
         Route::post('/campaigns/preflight', [CampaignController::class, 'preflight'])->middleware('throttle:10,1');
         Route::get('/campaigns/{campaign}/recipients', [CampaignController::class, 'recipients']);
         Route::delete('/campaigns/{campaign}', [CampaignController::class, 'destroy']);
@@ -283,6 +285,11 @@ Route::prefix('v1')->group(function () {
         Route::get('/ai-assistant-settings', [AiAssistantSettingController::class, 'show']);
         Route::patch('/ai-assistant-settings', [AiAssistantSettingController::class, 'update']);
         Route::post('/ai-assistant-settings/models', [AiAssistantSettingController::class, 'listModels']);
+        Route::get('/workspace-agents/releases', [\App\Http\Controllers\Api\V1\WorkspaceAgentReleaseController::class, 'index']);
+        Route::post('/workspace-agents/releases/{revision}/restore', [\App\Http\Controllers\Api\V1\WorkspaceAgentReleaseController::class, 'restore'])->whereNumber('revision');
+        Route::post('/workspace-agents/scenarios', [\App\Http\Controllers\Api\V1\WorkspaceAgentReleaseController::class, 'store']);
+        Route::delete('/workspace-agents/scenarios/{scenario}', [\App\Http\Controllers\Api\V1\WorkspaceAgentReleaseController::class, 'destroy'])->whereNumber('scenario');
+        Route::post('/workspace-agents/scenarios/step', [\App\Http\Controllers\Api\V1\WorkspaceAgentReleaseController::class, 'step'])->middleware('throttle:15,1');
         Route::get('/workspace-agents', [\App\Http\Controllers\Api\V1\WorkspaceAgentController::class, 'show']);
         Route::patch('/workspace-agents', [\App\Http\Controllers\Api\V1\WorkspaceAgentController::class, 'update']);
         Route::post('/workspace-agents/preview', [\App\Http\Controllers\Api\V1\WorkspaceAgentController::class, 'preview'])->middleware('throttle:10,1');
@@ -426,6 +433,7 @@ Route::prefix('v1')->group(function () {
 
         Route::prefix('operations')->controller(OperationsController::class)->group(function () {
             Route::get('/health', 'health');
+            Route::get('/integration-evidence', 'integrationEvidence');
             Route::post('/health/{apiConnection}/check', 'check')->middleware('throttle:10,1');
             Route::get('/failures', 'failures');
             Route::post('/failures/retry', 'retry')->middleware('throttle:10,1');

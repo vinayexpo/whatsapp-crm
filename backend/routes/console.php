@@ -27,6 +27,12 @@ Artisan::command('inspire', function () {
 
 Schedule::command('campaigns:dispatch')->everyMinute()->withoutOverlapping(60);
 Schedule::call(function () {
+    \App\Models\ApiConnection::query()->where('status', 'connected')->whereNotNull('company_id')
+        ->whereIn('channel', ['whatsapp', 'instagram'])
+        ->eachById(fn ($connection) => \App\Jobs\CheckIntegrationHealth::dispatch($connection->id));
+    app(\App\Services\Operations\IntegrationMonitor::class)->inspectQueueAndLeads();
+})->name('integration-monitoring')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::call(function () {
     CommerceStore::where('enabled', true)->where('catalog_sync_enabled', true)->whereNotNull('credentials')
         ->eachById(fn ($store) => SyncExternalStore::dispatch($store->id));
 })->name('external-store-catalog')->everyFifteenMinutes()->withoutOverlapping();

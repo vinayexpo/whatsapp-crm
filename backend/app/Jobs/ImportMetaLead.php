@@ -51,7 +51,7 @@ class ImportMetaLead implements ShouldQueue, ShouldBeUnique
         }
         $pageAccount = clone $account;
         $pageAccount->access_token = $settings['page_token'];
-        $lead = $client->request($pageAccount, 'GET', $receipt->lead_id, ['fields' => 'id,form_id,field_data']);
+        $lead = $client->request($pageAccount, 'GET', $receipt->lead_id, ['fields' => 'id,form_id,ad_id,campaign_id,field_data']);
         if ((string) ($lead['id'] ?? '') !== $receipt->lead_id || (string) ($lead['form_id'] ?? '') !== $receipt->form_id
             || ! is_array($lead['field_data'] ?? null)) {
             $receipt->update(['status' => 'invalid']);
@@ -67,7 +67,9 @@ class ImportMetaLead implements ShouldQueue, ShouldBeUnique
         $digits = is_string($phone) && preg_match('/^\+?[1-9][0-9 ().-]*$/D', $phone) ? preg_replace('/\D/', '', $phone) : '';
         $number = is_string($phone) && str_starts_with($phone, '+') && preg_match('/^[1-9][0-9]{7,14}$/D', $digits) ? $digits : null;
 
-        DB::transaction(function () use ($receipt, $settings, $name, $email, $phone, $number): void {
+        $adId = preg_match('/^\d{3,30}$/D', (string) ($lead['ad_id'] ?? '')) ? (string) $lead['ad_id'] : null;
+        $campaignId = preg_match('/^\d{3,30}$/D', (string) ($lead['campaign_id'] ?? '')) ? (string) $lead['campaign_id'] : null;
+        DB::transaction(function () use ($receipt, $settings, $name, $email, $phone, $number, $adId, $campaignId): void {
             $company = Company::query()->lockForUpdate()->findOrFail($receipt->company_id);
             $receipt = MetaLeadReceipt::query()->lockForUpdate()->findOrFail($receipt->id);
             if ($receipt->status !== 'queued' || $company->status === 'suspended') {
@@ -101,6 +103,7 @@ class ImportMetaLead implements ShouldQueue, ShouldBeUnique
                 ]);
             }
             $receipt->update([
+                'meta_ad_id' => $adId, 'meta_campaign_id' => $campaignId, 'assigned_at' => $owner ? now() : null,
                 'contact_id' => $contact?->id, 'lead_details' => ['name' => $name, 'email' => $email, 'phone' => $phone],
                 'status' => $owner && $contact ? 'imported' : 'review',
             ]);

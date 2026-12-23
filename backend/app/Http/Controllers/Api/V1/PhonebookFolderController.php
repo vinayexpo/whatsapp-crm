@@ -167,12 +167,43 @@ class PhonebookFolderController extends Controller
         ]);
     }
 
+    public function previewImport(Request $request, ContactImportService $importer): JsonResponse
+    {
+        $this->authorize('create', Contact::class);
+        $data = $request->validate([
+            ...$this->importOptions(),
+            'file' => ['required', 'file', 'mimes:csv,txt,xlsx', 'max:10240'],
+            'folderId' => ['nullable', 'string'],
+            'folderName' => ['nullable', 'string', 'max:255'],
+        ]);
+        $folder = ! empty($data['folderId']) ? PhonebookFolder::where('uuid', $data['folderId'])->firstOrFail()
+            : (! empty($data['folderName']) ? PhonebookFolder::where('name', $data['folderName'])->first() : null);
+        if ($folder) {
+            $this->authorize('manageContacts', $folder);
+        } else {
+            $this->authorize('create', PhonebookFolder::class);
+        }
+
+        return response()->json(['data' => $importer->import($request->file('file'), $folder, $data, true, $request->user()->company_id)]);
+    }
+
+    private function importOptions(): array
+    {
+        return [
+            'mapping' => ['sometimes', 'array:name,channel,handle,phone,email'],
+            'mapping.*' => ['required', 'integer', 'min:0', 'max:1000', 'distinct'],
+            'countryCode' => ['nullable', 'regex:/^[1-9]\d{0,2}$/D'],
+            'nationalLength' => ['nullable', 'integer', 'min:6', 'max:12'],
+        ];
+    }
+
     public function import(Request $request, ContactImportService $importer): JsonResponse
     {
         $this->authorize('create', Contact::class);
 
         $data = $request->validate([
-            'file' => ['required', 'file', 'mimes:csv,txt,xlsx'],
+            ...$this->importOptions(),
+            'file' => ['required', 'file', 'mimes:csv,txt,xlsx', 'max:10240'],
             'folderId' => ['required_without:folderName', 'nullable', 'string'],
             'folderName' => ['required_without:folderId', 'nullable', 'string', 'max:255'],
         ]);
@@ -199,7 +230,7 @@ class PhonebookFolderController extends Controller
                 $folder = PhonebookFolder::query()->firstOrCreate(['name' => $data['folderName']]);
             }
 
-            $summary = $importer->import($request->file('file'), $folder);
+            $summary = $importer->import($request->file('file'), $folder, $data);
 
             return [$folder, $summary];
         });

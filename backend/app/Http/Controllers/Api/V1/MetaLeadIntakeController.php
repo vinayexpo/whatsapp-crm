@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\ImportMetaLead;
+use App\Models\Company;
 use App\Models\MetaLeadReceipt;
 use App\Models\PaidAdAccount;
 use App\Models\User;
@@ -23,6 +24,7 @@ class MetaLeadIntakeController extends Controller
             ->where('paid_ad_account_id', $paidAdAccount->id)->latest('id')->limit(25)->get();
 
         return response()->json(['data' => [
+            'attribution' => $this->attribution($paidAdAccount),
             'enabled' => (bool) ($settings['enabled'] ?? false),
             'configured' => ! empty($settings['page_token']) && ! empty($settings['app_secret']) && ! empty($settings['verify_token']),
             'owner' => $owners->firstWhere('id', $settings['owner_id'] ?? null)?->uuid,
@@ -31,9 +33,34 @@ class MetaLeadIntakeController extends Controller
             'receipts' => $receipts->map(fn ($receipt) => [
                 'id' => $receipt->id, 'form' => $receipt->form_id,
                 'status' => $receipt->status, 'time' => $receipt->created_at?->toIso8601String(),
+                'ad' => $receipt->meta_ad_id, 'campaign' => $receipt->meta_campaign_id,
                 'name' => $receipt->lead_details['name'] ?? null,
             ]),
         ]])->header('Cache-Control', 'no-store');
+    }
+
+    private function attribution(PaidAdAccount $account)
+    {
+        $stage = Company::find($account->company_id)?->agent_settings['stage_id'] ?? null;
+        $query = DB::table('meta_lead_receipts as leads')
+            ->leftJoin('contacts', function ($join) {
+                $join->on('contacts.id', '=', 'leads.contact_id')->on('contacts.company_id', '=', 'leads.company_id')->whereNull('contacts.deleted_at');
+            })
+            ->where('leads.company_id', $account->company_id)->where('leads.paid_ad_account_id', $account->id)
+            ->where('leads.created_at', '>=', now()->subDays(90));
+
+        return $query->groupBy('leads.form_id', 'leads.meta_ad_id', 'leads.meta_campaign_id')
+            ->selectRaw('leads.form_id as form, leads.meta_ad_id as ad, leads.meta_campaign_id as campaign, COUNT(*) as received')
+            ->selectRaw('SUM(CASE WHEN leads.assigned_at IS NOT NULL THEN 1 ELSE 0 END) as assigned')
+            ->selectRaw('SUM(CASE WHEN contacts.pipeline_stage_id = ? THEN 1 ELSE 0 END) as qualified', [$stage])
+            ->selectRaw("SUM(CASE WHEN EXISTS (SELECT 1 FROM appointments WHERE appointments.company_id = leads.company_id AND appointments.contact_id = leads.contact_id AND appointments.created_at >= leads.created_at AND appointments.status = 'confirmed' AND ". $this->latestSource('appointments').") THEN 1 ELSE 0 END) as booked")
+            ->selectRaw("SUM(CASE WHEN EXISTS (SELECT 1 FROM orders WHERE orders.company_id = leads.company_id AND orders.contact_id = leads.contact_id AND orders.created_at >= leads.created_at AND orders.payment_status = 'paid' AND ". $this->latestSource('orders').") THEN 1 ELSE 0 END) as converted")
+            ->orderByDesc('received')->limit(100)->get();
+    }
+
+    private function latestSource(string $eventTable): string
+    {
+        return "NOT EXISTS (SELECT 1 FROM meta_lead_receipts newer WHERE newer.company_id = leads.company_id AND newer.contact_id = leads.contact_id AND newer.id > leads.id AND newer.created_at <= {$eventTable}.created_at AND newer.status IN ('imported', 'review'))";
     }
 
     public function update(Request $request, PaidAdAccount $paidAdAccount)

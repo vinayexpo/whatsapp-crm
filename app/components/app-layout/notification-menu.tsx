@@ -25,6 +25,7 @@ function timeAgo(iso: string): string {
 
 function notificationLink(notification: AppNotification): string | null {
   const data = notification.data;
+  if (data.path === "/operations?tab=health" || data.path === "/meta-ads") return data.path;
   if (typeof data.contactId === "string") return `/inbox?contactId=${encodeURIComponent(data.contactId)}`;
   if (typeof data.conversationId === "string") return "/inbox";
   if (typeof data.campaignId === "string") return "/campaigns";

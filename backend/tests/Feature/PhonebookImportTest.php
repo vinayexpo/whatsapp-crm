@@ -275,3 +275,15 @@ it('scopes imported contacts to the caller company', function () {
         'folderId' => $foreignFolder->uuid,
     ])->assertStatus(422);
 });
+
+it('previews mapped columns with a country code before saving any contacts', function () {
+    $rows = [['Customer', 'Mobile'], ['Anita', '09876543210'], ['Same number', '9876543210'], ['Invalid', 'foo']];
+    $options = ['folderName' => 'Preview folder', 'mapping' => ['name' => 0, 'phone' => 1], 'countryCode' => '91', 'nationalLength' => '10'];
+    $this->actingAs(actingAsImportRole('admin'))->postJson('/api/v1/phonebook-folders/import-preview', [...$options, 'file' => makeCsvUpload($rows)])
+        ->assertOk()->assertJsonPath('data.created', 1)->assertJsonPath('data.duplicates', 1)->assertJsonCount(1, 'data.errors');
+    $this->assertDatabaseMissing('phonebook_folders', ['name' => 'Preview folder']);
+    $this->assertDatabaseMissing('contacts', ['handle' => '919876543210']);
+    $this->postJson('/api/v1/phonebook-folders/import', [...$options, 'file' => makeCsvUpload($rows)])
+        ->assertOk()->assertJsonPath('summary.created', 1)->assertJsonPath('summary.duplicates', 1);
+    $this->assertDatabaseHas('contacts', ['handle' => '919876543210']);
+});

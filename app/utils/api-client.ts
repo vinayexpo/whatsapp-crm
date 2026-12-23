@@ -1004,20 +1004,35 @@ async function removeContactFromFolder(folderId: string, contactId: string): Pro
   await apiRequest(`/api/v1/phonebook-folders/${folderId}/contacts/${contactId}`, { method: "DELETE" });
 }
 
-async function importContactsToFolder(params: {
+type PhonebookImport = {
   file: File;
   folderId?: string;
   folderName?: string;
-}): Promise<{ folder: PhonebookFolder; summary: ImportSummary }> {
-  const formData = new FormData();
-  formData.append("file", params.file);
-  if (params.folderId) {
-    formData.append("folderId", params.folderId);
-  }
-  if (params.folderName) {
-    formData.append("folderName", params.folderName);
-  }
+  mapping?: Record<string, string>;
+  countryCode?: string;
+  nationalLength?: string;
+};
 
+function phonebookImportForm(params: PhonebookImport): FormData {
+  const form = new FormData();
+  form.append("file", params.file);
+  if (params.folderId) form.append("folderId", params.folderId);
+  if (params.folderName) form.append("folderName", params.folderName);
+  if (params.countryCode) form.append("countryCode", params.countryCode);
+  if (params.nationalLength) form.append("nationalLength", params.nationalLength);
+  Object.entries(params.mapping ?? {}).forEach(([field, index]) => {
+    if (index !== "") form.append("mapping[" + field + "]", index);
+  });
+  return form;
+}
+
+async function previewPhonebookImport(params: PhonebookImport): Promise<ImportSummary> {
+  const { data } = await apiUpload<{ data: ImportSummary }>("/api/v1/phonebook-folders/import-preview", phonebookImportForm(params));
+  return data;
+}
+
+async function importContactsToFolder(params: PhonebookImport): Promise<{ folder: PhonebookFolder; summary: ImportSummary }> {
+  const formData = phonebookImportForm(params);
   const body = await apiUpload<{ data: PhonebookFolder; summary: ImportSummary }>(
     "/api/v1/phonebook-folders/import",
     formData,
@@ -2343,6 +2358,7 @@ export const apiClient = {
   removeContactFromFolder,
   getPhonebookFolderContacts,
   importContactsToFolder,
+  previewPhonebookImport,
   downloadContactTemplate,
   exportPhonebookFolder,
   exportAllContacts,

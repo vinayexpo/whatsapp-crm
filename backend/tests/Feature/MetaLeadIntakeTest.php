@@ -83,3 +83,14 @@ it('keeps Page credentials out of responses and rejects cross-company settings a
     $other->assignRole('admin');
     $this->actingAs($other)->getJson($url)->assertNotFound();
 });
+
+it('groups lead outcomes under their Meta source', function () {
+    MetaLeadReceipt::create([
+        'company_id' => $this->company->id, 'paid_ad_account_id' => $this->account->id,
+        'page_id' => '12345', 'form_id' => '15001', 'lead_id' => '19001',
+        'meta_ad_id' => '10000', 'meta_campaign_id' => '20000', 'status' => 'imported', 'assigned_at' => now(),
+    ]);
+    $this->actingAs($this->owner)->getJson('/api/v1/ads/accounts/'.$this->account->uuid.'/lead-intake')
+        ->assertOk()->assertJsonPath('data.attribution.0.campaign', '20000')
+        ->assertJsonPath('data.attribution.0.received', 1)->assertJsonPath('data.attribution.0.assigned', 1);
+});

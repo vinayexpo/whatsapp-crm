@@ -12,6 +12,7 @@ const labels: Record<string, string> = {
   eligible: "Eligible", fallback: "Using fallback", opted_out: "Opted out",
   duplicate: "Duplicate destination", missing_values: "Missing template values",
   missing_language: "Missing language template", missing_destination: "Missing destination",
+  sender_mismatch: "Template belongs to another sending number",
   template_unavailable: "Template unavailable", outside_window: "Requires an approved template", excluded: "Excluded by you",
 };
 

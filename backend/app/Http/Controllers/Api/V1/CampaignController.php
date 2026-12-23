@@ -149,7 +149,7 @@ class CampaignController extends Controller
         $campaign->setRelation('whatsappTemplate', $base);
         $audience = $planner->audience($campaign);
         abort_unless($audience, 422, 'This audience is no longer available.');
-        $counts = array_fill_keys(['total', 'eligible', 'fallback', 'opted_out', 'duplicate', 'missing_values', 'missing_language', 'missing_destination', 'template_unavailable', 'outside_window', 'excluded'], 0);
+        $counts = array_fill_keys(['total', 'eligible', 'fallback', 'opted_out', 'duplicate', 'missing_values', 'missing_language', 'missing_destination', 'sender_mismatch', 'template_unavailable', 'outside_window', 'excluded'], 0);
         $rows = [];
         $issuePage = (int) ($data['issuePage'] ?? 1);
         $issueCount = 0;

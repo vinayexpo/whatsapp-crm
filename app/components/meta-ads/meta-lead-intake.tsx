@@ -8,7 +8,8 @@ type Intake = {
   owner: string | null;
   owners: { id: string; name: string }[];
   webhookPath: string;
-  receipts: { id: number; form: string; status: string; time: string; name: string | null }[];
+  receipts: { id: number; form: string; ad?: string; campaign?: string; status: string; time: string; name: string | null }[];
+  attribution?: { form: string; ad?: string; campaign?: string; received: number; assigned: number; qualified: number; booked: number; converted: number }[];
 };
 
 export function MetaLeadIntake({ accountId, name, onClose }: { accountId: string; name: string; onClose: () => void }) {
@@ -89,6 +90,13 @@ export function MetaLeadIntake({ accountId, name, onClose }: { accountId: string
               })}>Verify Page token</Button>
               <Button disabled={busy} onClick={() => void action(read)}>Refresh submissions</Button>
             </Stack>
+            {!!data.attribution?.length && <Stack spacing={1}>
+              <Typography variant="subtitle2">Lead outcomes by source (last 90 days)</Typography>
+              {data.attribution.map(row => <Stack key={[row.form, row.ad, row.campaign].join(":")} spacing={0.25}>
+                <Typography variant="body2">{[row.campaign && "Campaign " + row.campaign, row.ad && "Ad " + row.ad, "Form " + row.form].filter(Boolean).join(" / ")}</Typography>
+                <Typography variant="caption" color="text.secondary">{row.received} received, {row.assigned} assigned, {row.qualified} at qualified stage, {row.booked} booked, {row.converted} paid</Typography>
+              </Stack>)}
+            </Stack>}
             <Typography variant="subtitle2">Recent submissions</Typography>
             {!data.receipts.length && <Typography variant="body2" color="text.secondary">No submissions received yet.</Typography>}
             {data.receipts.map(receipt => <Stack key={receipt.id} direction="row" sx={{ alignItems: "center", justifyContent: "space-between", gap: 1 }}>

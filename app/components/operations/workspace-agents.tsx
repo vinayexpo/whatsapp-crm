@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Alert, Button, Checkbox, Chip, FormControlLabel, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
 import { Link } from "react-router";
 import { apiRequest } from "~/utils/api-client";
+import { AgentReleases } from "./agent-releases";
 
 const endpoint = "/api/v1/workspace-agents";
 const roles = {
@@ -185,6 +186,7 @@ export function WorkspaceAgentsPanel() {
           </Paper>)}
         </Stack>
       </Paper>
+      <AgentReleases key={JSON.stringify(overview?.settings ?? {})} onRestore={async () => update(await request<Overview>(""))} />
       <Paper variant="outlined" sx={{ p: 2 }}>
         <Stack spacing={1}>
           <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>

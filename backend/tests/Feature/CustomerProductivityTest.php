@@ -294,3 +294,32 @@ it('does not send plain text when a reviewed template is deleted before dispatch
     expect(CampaignRecipient::firstOrFail()->failure_reason)->toContain('template unavailable');
     Queue::assertNotPushed(SendCampaignMessage::class);
 });
+
+it('flags a mismatched WhatsApp sending connection before scheduling', function () {
+    $company = $this->company->id;
+    $template = WhatsappTemplate::factory()->create(['company_id' => $company, 'category' => 'utility', 'status' => 'approved', 'body' => 'Hello', 'variables' => []]);
+    $other = ApiConnection::factory()->create(['company_id' => $company, 'channel' => 'whatsapp']);
+    $this->conversation->update(['channel' => 'whatsapp', 'api_connection_id' => $other->id]);
+    $segment = CustomerSegment::create(['company_id' => $company, 'name' => 'All WhatsApp', 'rules' => [['field' => 'channel', 'value' => 'whatsapp']]]);
+    $this->actingAs($this->admin)->postJson('/api/v1/campaigns/preflight', ['channel' => 'whatsapp', 'segmentId' => $segment->uuid, 'templateId' => $template->uuid])
+        ->assertOk()->assertJsonPath('data.counts.sender_mismatch', 1)->assertJsonPath('data.counts.eligible', 0);
+});
+
+it('sends the approved template to just the explicitly confirmed test number', function () {
+    $company = $this->company->id;
+    $connection = ApiConnection::factory()->connected()->create([
+        'company_id' => $company, 'channel' => 'whatsapp', 'phone_number_id' => '10001', 'access_token' => 'test-token',
+    ]);
+    $template = WhatsappTemplate::factory()->create([
+        'company_id' => $company, 'api_connection_id' => $connection->id, 'status' => 'approved',
+        'body' => 'Hello {{1}}', 'variables' => ['1'], 'components' => [],
+    ]);
+    \Illuminate\Support\Facades\Http::fake(['graph.facebook.com/*/10001/messages' => \Illuminate\Support\Facades\Http::response(['messages' => [['id' => 'wamid.test']]])]);
+    $before = \App\Models\Campaign::count();
+    $this->actingAs($this->admin)->postJson('/api/v1/campaigns/test-send', [
+        'templateId' => $template->uuid, 'phone' => '919876543210', 'confirm' => true, 'variables' => ['1' => 'Tester'],
+    ])->assertOk()->assertJsonPath('data.accepted', true);
+    \Illuminate\Support\Facades\Http::assertSentCount(1);
+    \Illuminate\Support\Facades\Http::assertSent(fn ($request) => $request['to'] === '919876543210' && $request['type'] === 'template');
+    expect(\App\Models\Campaign::count())->toBe($before);
+});

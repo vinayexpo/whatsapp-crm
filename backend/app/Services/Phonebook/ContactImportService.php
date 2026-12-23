@@ -21,23 +21,28 @@ class ContactImportService
     ];
 
     /**
-     * @return array{created: int, attached: int, skipped: int, errors: array<int, array{row: int, message: string}>}
+     * @return array{created: int, attached: int, skipped: int, linked: int, duplicates: int, headers: list<string>, errors: array}
      */
-    public function import(UploadedFile $file, PhonebookFolder $folder): array
+    public function import(UploadedFile $file, ?PhonebookFolder $folder, array $options = [], bool $preview = false, ?int $companyId = null): array
     {
-        $rows = $this->parseRows($file);
+        [$headers, $rows] = $this->parseRows($file, $options);
+        $companyId = $folder?->company_id ?? $companyId;
+        $seen = [];
+        $linked = 0;
+        $duplicates = 0;
 
         $summary = ['created' => 0, 'attached' => 0, 'skipped' => 0, 'errors' => []];
         $defaultPipelineStageId = PipelineStage::query()
-            ->where('company_id', $folder->company_id)
+            ->where('company_id', $companyId)
             ->orderBy('position')
             ->value('id');
 
         foreach ($rows as $row) {
             $error = $this->validateRow($row);
+            $values = ['name' => $row->name, 'channel' => $row->channel, 'handle' => $row->handle, 'phone' => $row->phone, 'email' => $row->email];
 
             if ($error !== null) {
-                $summary['errors'][] = ['row' => $row->rowNumber, 'message' => $error];
+                $summary['errors'][] = ['row' => $row->rowNumber, 'message' => $error, 'values' => $values];
 
                 continue;
             }
@@ -50,14 +55,15 @@ class ContactImportService
             // nothing, so fall back to "phone" in that case too, rather than
             // only when "handle" is blank.
             if ($row->channel === 'whatsapp') {
-                $handle = preg_replace('/\D/', '', $row->handle ?? '');
-
-                if ($handle === '') {
-                    $handle = preg_replace('/\D/', '', $row->phone ?? '');
+                $source = preg_match('/[0-9]/', $row->handle ?? '') ? $row->handle : $row->phone;
+                $handle = preg_replace('/\D/', '', $source ?? '');
+                $local = ltrim($handle, '0');
+                if (! empty($options['countryCode']) && ! str_starts_with((string) $source, '+')
+                    && strlen($local) === (int) ($options['nationalLength'] ?? 10)) {
+                    $handle = $options['countryCode'].$local;
                 }
-
-                if ($handle === '') {
-                    $summary['errors'][] = ['row' => $row->rowNumber, 'message' => 'Handle/phone does not contain a usable phone number.'];
+                if ($handle === '' || (! empty($options['countryCode']) && ! preg_match('/^[1-9]\d{7,14}$/D', $handle))) {
+                    $summary['errors'][] = ['row' => $row->rowNumber, 'message' => 'Enter a valid WhatsApp number.', 'values' => $values];
 
                     continue;
                 }
@@ -65,13 +71,42 @@ class ContactImportService
                 $handle = $row->handle;
             }
 
-            $contact = Contact::query()
+            $key = $row->channel.':'.$handle;
+            if (isset($seen[$key])) {
+                $summary['skipped']++;
+                $duplicates++;
+                continue;
+            }
+            $seen[$key] = true;
+
+            $contact = Contact::query()->where('company_id', $companyId)
                 ->where('channel', $row->channel)
                 ->where('handle', $handle)
                 ->first();
 
+            if ($preview) {
+                $alreadyLinked = $contact && $folder && $folder->contacts()->where('contact_id', $contact->id)->exists();
+                if ($alreadyLinked) {
+                    $duplicates++;
+                    $summary['skipped']++;
+                } elseif ($contact) {
+                    $linked++;
+                    $summary['attached']++;
+                    $summary['skipped']++;
+                } else {
+                    $summary['created']++;
+                    $summary['attached']++;
+                }
+                continue;
+            }
+
             if ($contact) {
                 $summary['skipped']++;
+                if ($folder->contacts()->where('contact_id', $contact->id)->exists()) {
+                    $duplicates++;
+                } else {
+                    $linked++;
+                }
             } else {
                 // Each company needs its own stage; the seeded global stage
                 // can belong to a different company and is hidden by the scope.
@@ -89,7 +124,7 @@ class ContactImportService
                     'name' => $row->name,
                     'channel' => $row->channel,
                     'handle' => $handle,
-                    'phone' => $row->phone,
+                    'phone' => $row->channel === 'whatsapp' && ! empty($options['countryCode']) ? $handle : $row->phone,
                     'email' => $row->email,
                     'pipeline_stage_id' => $defaultPipelineStageId,
                     'deal_value' => 0,
@@ -106,13 +141,13 @@ class ContactImportService
             }
         }
 
-        return $summary;
+        return [...$summary, 'headers' => $headers, 'linked' => $linked, 'duplicates' => $duplicates];
     }
 
     /**
-     * @return array<int, ContactImportRow>
+     * @return array{list<string>, list<ContactImportRow>}
      */
-    private function parseRows(UploadedFile $file): array
+    private function parseRows(UploadedFile $file, array $options): array
     {
         $extension = strtolower($file->getClientOriginalExtension());
 
@@ -121,17 +156,15 @@ class ContactImportService
             : $this->parseCsv($file);
 
         if (empty($sheetRows)) {
-            return [];
+            return [[], []];
         }
 
-        $header = array_map(
-            fn ($value) => strtolower(trim((string) $value)),
-            array_shift($sheetRows)
-        );
+        $heading = array_map(fn ($value) => trim((string) $value), array_shift($sheetRows));
+        $header = array_map(fn ($value) => strtolower(ltrim($value, "\xEF\xBB\xBF")), $heading);
 
         $columnIndex = [];
         foreach (self::HEADER_MAP as $expected => $field) {
-            $index = array_search($expected, $header, true);
+            $index = isset($options['mapping'][$field]) ? (int) $options['mapping'][$field] : array_search($expected, $header, true);
             if ($index !== false) {
                 $columnIndex[$field] = $index;
             }
@@ -150,14 +183,14 @@ class ContactImportService
             $rows[] = new ContactImportRow(
                 rowNumber: $offset + 2,
                 name: $get('name'),
-                channel: $get('channel') ? strtolower($get('channel')) : null,
+                channel: $get('channel') ? strtolower($get('channel')) : (($options['mapping'] ?? []) ? 'whatsapp' : null),
                 handle: $get('handle'),
                 phone: $get('phone'),
                 email: $get('email'),
             );
         }
 
-        return $rows;
+        return [$heading, $rows];
     }
 
     /**
@@ -204,6 +237,11 @@ class ContactImportService
     {
         if (! $row->name) {
             return 'Name is required.';
+        }
+
+        if (mb_strlen($row->name) > 255 || mb_strlen($row->handle ?? '') > 255 || mb_strlen($row->phone ?? '') > 255
+            || ($row->email && (mb_strlen($row->email) > 255 || ! filter_var($row->email, FILTER_VALIDATE_EMAIL)))) {
+            return 'Correct the email address or shorten fields longer than 255 characters.';
         }
 
         if (! in_array($row->channel, ['whatsapp', 'instagram'], true)) {
