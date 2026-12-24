@@ -1,6 +1,7 @@
 import Button from "@mui/material/Button";
 import { InboxLanguageControls, MessageTranslation } from "./conversation-language";
 import { ProductivityTools } from "./productivity-tools";
+import { SalesQuotes } from "./sales-quotes";
 import { TeamCollaboration } from "./team-collaboration";
 import { useEffect, useRef, useState } from "react";
 import Box from "@mui/material/Box";
@@ -300,6 +301,9 @@ export function ChatWindow({
       {conversation.agentPaused && <AgentHandoff key={conversation.id} conversationId={conversation.id} />}
       {supportsTranslation && <InboxLanguageControls key={`language-${conversation.id}`} conversationId={conversation.id} draft={draft} onInsert={setDraft} readingLanguage={agentLanguage} onAgentLanguage={setAgentLanguage} />}
       <ProductivityTools key={`tools-${conversation.id}`} conversationId={conversation.id} contactId={contact.id} contactName={contact.name} draft={draft} onInsert={setDraft} />
+      <Stack direction="row" sx={{ px: 2 }}>
+        <SalesQuotes key={conversation.id} conversationId={conversation.id} channel={conversation.channel} />
+      </Stack>
       <TeamCollaboration key={conversation.id} conversationId={conversation.id} draft={draft} teamMembers={teamMembers} />
       <Box ref={scrollRef} className={styles.messages} onScroll={handleScroll}>
         {loadingOlder && (

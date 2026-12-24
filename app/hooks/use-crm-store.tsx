@@ -25,6 +25,8 @@ import { mergeMessages, sortConversations, updateConversation } from "~/utils/re
 const AGGREGATE_PER_PAGE = 100;
 
 interface ContactFilters {
+  requirement?: string;
+  requirementValue?: string;
   search?: string;
   channel?: ChannelType;
   pipelineStage?: PipelineStageId;

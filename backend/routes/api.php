@@ -290,6 +290,12 @@ Route::prefix('v1')->group(function () {
         Route::post('/workspace-agents/scenarios', [\App\Http\Controllers\Api\V1\WorkspaceAgentReleaseController::class, 'store']);
         Route::delete('/workspace-agents/scenarios/{scenario}', [\App\Http\Controllers\Api\V1\WorkspaceAgentReleaseController::class, 'destroy'])->whereNumber('scenario');
         Route::post('/workspace-agents/scenarios/step', [\App\Http\Controllers\Api\V1\WorkspaceAgentReleaseController::class, 'step'])->middleware('throttle:15,1');
+        Route::get('/sales-workflow/fields', [\App\Http\Controllers\Api\V1\SalesWorkflowController::class, 'fields']);
+        Route::get('/sales-workflow/settings', [\App\Http\Controllers\Api\V1\SalesWorkflowController::class, 'settings']);
+        Route::patch('/sales-workflow/settings', [\App\Http\Controllers\Api\V1\SalesWorkflowController::class, 'updateSettings']);
+        Route::get('/conversations/{conversation}/sales', [\App\Http\Controllers\Api\V1\SalesWorkflowController::class, 'index']);
+        Route::post('/conversations/{conversation}/sales', [\App\Http\Controllers\Api\V1\SalesWorkflowController::class, 'store']);
+        Route::post('/conversations/{conversation}/sales/{quote}', [\App\Http\Controllers\Api\V1\SalesWorkflowController::class, 'quoteAction'])->whereUuid('quote')->middleware('throttle:10,1');
         Route::get('/workspace-agents', [\App\Http\Controllers\Api\V1\WorkspaceAgentController::class, 'show']);
         Route::patch('/workspace-agents', [\App\Http\Controllers\Api\V1\WorkspaceAgentController::class, 'update']);
         Route::post('/workspace-agents/preview', [\App\Http\Controllers\Api\V1\WorkspaceAgentController::class, 'preview'])->middleware('throttle:10,1');

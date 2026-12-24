@@ -39,6 +39,7 @@ class Contact extends Model
             'deal_value' => 'integer',
             'last_interaction_at' => 'datetime',
             'notes' => 'array',
+            'sales_requirements' => 'array',
             'purchases' => 'array',
             'recovery_opted_out_at' => 'datetime',
             'marketing_opted_out_at' => 'datetime',

@@ -66,3 +66,7 @@ Schedule::call(fn () => app(SupportTelemetry::class)->escalate())->name('support
 
 Schedule::call(fn () => app(FollowUps::class)->overdue())->name('follow-up-reminders')->everyMinute()->withoutOverlapping();
 Schedule::call(fn () => app(AppointmentCare::class)->remind())->name('appointment-reminders')->everyMinute()->withoutOverlapping();
+Schedule::call(function () {
+    DB::table('sales_reminders')->where('status', 'pending')->where('due_at', '<=', now())
+        ->chunkById(100, fn ($rows) => $rows->each(fn ($row) => \App\Jobs\SendSalesReminder::dispatch($row->id)));
+})->name('sales-reminders')->everyFiveMinutes()->withoutOverlapping();

@@ -28,7 +28,14 @@ class CommerceIntegrationController extends Controller
         if (! $secret || ! hash_equals(hash_hmac('sha256', $request->getContent(), $secret), (string) $request->header('X-Razorpay-Signature'))) {
             return response()->noContent(401);
         }
-        VerifyCommercePayments::dispatch($company->id);
+        if (in_array($request->input('event'), ['payment_link.paid', 'payment_link.cancelled', 'payment_link.expired'], true)) {
+            $linkId = $request->input('payload.payment_link.entity.id');
+            if (is_string($linkId) && preg_match('/^plink_[A-Za-z0-9]+$/D', $linkId)) {
+                \App\Jobs\VerifySalesPayments::dispatch($company->id, $linkId);
+            }
+        } else {
+            VerifyCommercePayments::dispatch($company->id);
+        }
 
         return response()->noContent();
     }

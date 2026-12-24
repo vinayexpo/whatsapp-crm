@@ -29,6 +29,12 @@ class ContactController extends Controller
         $this->authorize('viewAny', Contact::class);
 
         $query = Contact::query()->with('tags')->orderByDesc('last_interaction_at');
+        if ($request->filled('requirement')) {
+            $filter = $request->validate(['requirement' => ['required', 'regex:/^[a-z][a-z0-9_]{0,39}$/D'], 'requirementValue' => 'required|string|max:220']);
+            $fields = $request->user()->company?->sales_settings['fields'] ?? [];
+            abort_unless(collect($fields)->contains('key', $filter['requirement']), 422, 'Choose a configured sales field.');
+            $query->where('sales_requirements->'.$filter['requirement'], $filter['requirementValue']);
+        }
 
         if ($request->user()->hasRole('agent')) {
             $query->whereHas('conversations', fn ($q) => $q->where('assigned_to', $request->user()->id));

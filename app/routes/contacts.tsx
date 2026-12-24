@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import Paper from "@mui/material/Paper";
@@ -22,6 +23,7 @@ import { AppLayout } from "~/components/app-layout/app-layout";
 import { ChannelIcon } from "~/components/channel-icon/channel-icon";
 import { ContactDetailDrawer } from "~/components/contacts/contact-detail-drawer";
 import { PIPELINE_STAGES } from "~/data/pipeline-stages";
+import { apiRequest } from "~/utils/api-client";
 import { useCrmStore } from "~/hooks/use-crm-store";
 import { formatCurrency, formatRelativeTime } from "~/utils/format";
 import type { ChannelType, PipelineStageId } from "~/data/types";
@@ -41,8 +43,19 @@ export default function Contacts() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [channelFilter, setChannelFilter] = useState<ChannelType | "all">("all");
   const [stageFilter, setStageFilter] = useState<PipelineStageId | "all">("all");
+  const [fields, setFields] = useState<{ key: string; label: string }[]>([]);
+  const [field, setField] = useState("");
+  const [fieldValue, setFieldValue] = useState("");
+  const [requirement, setRequirement] = useState({ key: "", value: "" });
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(20);
+
+  useEffect(() => {
+    let mounted = true;
+    apiRequest<{ data: typeof fields }>("/api/v1/sales-workflow/fields")
+      .then(result => { if (mounted) setFields(result.data); }).catch(() => {});
+    return () => { mounted = false; };
+  }, []);
 
   const selectedContactId = searchParams.get("contactId");
   const selectedContact =
@@ -55,7 +68,7 @@ export default function Contacts() {
 
   useEffect(() => {
     setPage(0);
-  }, [debouncedSearch, channelFilter, stageFilter]);
+  }, [debouncedSearch, channelFilter, stageFilter, requirement]);
 
   useEffect(() => {
     fetchContactsPage(
@@ -64,10 +77,12 @@ export default function Contacts() {
         search: debouncedSearch || undefined,
         channel: channelFilter === "all" ? undefined : channelFilter,
         pipelineStage: stageFilter === "all" ? undefined : stageFilter,
+        requirement: requirement.key || undefined,
+        requirementValue: requirement.value || undefined,
       },
       rowsPerPage,
     );
-  }, [fetchContactsPage, page, rowsPerPage, debouncedSearch, channelFilter, stageFilter]);
+  }, [fetchContactsPage, page, rowsPerPage, debouncedSearch, channelFilter, stageFilter, requirement]);
 
   const pagedContacts = contacts;
 
@@ -116,6 +131,16 @@ export default function Contacts() {
           </Select>
         </Stack>
 
+        {!!fields.length && <Stack component="form" onSubmit={event => { event.preventDefault(); setRequirement({ key: field, value: fieldValue.trim() }); }}
+          direction={{ xs: "column", sm: "row" }} sx={{ gap: 1, mb: 2 }}>
+          <TextField select label="Sales field" size="small" value={field} onChange={event => setField(event.target.value)} sx={{ minWidth: 155 }}>
+            <MenuItem value="">Select a sales field</MenuItem>
+            {fields.map(item => <MenuItem key={item.key} value={item.key}>{item.label}</MenuItem>)}
+          </TextField>
+          <TextField size="small" label="Exact answer" value={fieldValue} onChange={event => setFieldValue(event.target.value.slice(0, 220))} />
+          <Button variant="outlined" type="submit" disabled={!field || !fieldValue.trim()}>Apply filter</Button>
+          {requirement.key && <Button onClick={() => { setField(""); setFieldValue(""); setRequirement({ key: "", value: "" }); }}>Clear filter</Button>}
+        </Stack>}
         <Paper variant="outlined" sx={{ borderRadius: 3, overflow: "hidden" }}>
           <TableContainer>
             <Table>

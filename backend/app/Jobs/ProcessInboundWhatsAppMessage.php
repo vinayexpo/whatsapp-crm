@@ -342,6 +342,10 @@ class ProcessInboundWhatsAppMessage implements ShouldQueue
             return;
         }
 
+        if (app(\App\Services\Productivity\SalesWorkflow::class)->accept($conversation, $message)) {
+            return;
+        }
+
         $handledByCommerce = ($inboundMessage['type'] ?? '') === 'order'
             ? app(NativeCatalogCart::class)->receive($conversation, $inboundMessage['order'] ?? [])
             : app(CommerceOrderEngine::class)->handle($conversation, $message);

@@ -322,6 +322,8 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
 }
 
 async function listContacts(params?: {
+  requirement?: string;
+  requirementValue?: string;
   page?: number;
   perPage?: number;
   channel?: ChannelType;
@@ -338,6 +340,8 @@ async function listContacts(params?: {
     pipelineStage: params?.pipelineStage,
     tag: params?.tag,
     search: params?.search,
+    requirement: params?.requirement,
+    requirementValue: params?.requirementValue,
     from: params?.from,
     to: params?.to,
   });
