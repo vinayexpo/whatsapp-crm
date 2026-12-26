@@ -67,6 +67,10 @@ class OperationsController extends Controller
     {
         $id = $this->company($r);
         $q = CampaignRecipient::whereHas('campaign', fn ($q) => $q->where('company_id', $id))->where('status', 'failed')->with(['campaign', 'contact', 'message'])->latest('id');
+        if ($r->filled('campaign')) {
+            $filter = $r->validate(['campaign' => 'required|uuid']);
+            $q->whereHas('campaign', fn ($campaign) => $campaign->where('uuid', $filter['campaign']));
+        }
         if ($r->filled('search')) {
             $search = mb_substr($r->string('search')->toString(), 0, 160);
             $q->where(fn ($q) => $q->where('failure_reason', 'like', '%'.$search.'%')->orWhereHas('campaign', fn ($q) => $q->where('name', 'like', '%'.$search.'%'))->orWhereHas('contact', fn ($q) => $q->where('name', 'like', '%'.$search.'%')->orWhere('phone', 'like', '%'.$search.'%')));

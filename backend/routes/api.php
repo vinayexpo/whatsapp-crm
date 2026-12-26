@@ -236,6 +236,9 @@ Route::prefix('v1')->group(function () {
         Route::patch('/automation-flows/{automationFlow}/status', [AutomationFlowController::class, 'updateStatus']);
         Route::delete('/automation-flows/{automationFlow}', [AutomationFlowController::class, 'destroy']);
 
+        Route::get('/campaigns/workspace', [\App\Http\Controllers\Api\V1\CampaignWorkspaceController::class, 'index']);
+        Route::get('/campaigns/{campaign}/saved-preflight', [CampaignController::class, 'savedPreflight'])->middleware('throttle:10,1');
+        Route::get('/campaigns/{campaign}/workspace-recipients', [\App\Http\Controllers\Api\V1\CampaignWorkspaceController::class, 'recipients']);
         Route::get('/campaigns/dashboard', [CampaignController::class, 'dashboard']);
         Route::get('/campaigns', [CampaignController::class, 'index']);
         Route::post('/campaigns', [CampaignController::class, 'store']);

@@ -147,11 +147,26 @@ class CampaignController extends Controller
         ]);
         $campaign->company_id = $companyId;
         $campaign->setRelation('whatsappTemplate', $base);
+        return $this->preflightResult($campaign, $planner, (int) ($data['issuePage'] ?? 1));
+    }
+
+    public function savedPreflight(Request $request, Campaign $campaign, CampaignPreflight $planner): JsonResponse
+    {
+        $this->authorize('create', Campaign::class);
+        abort_unless($request->user()->company_id && $campaign->company_id === $request->user()->company_id, 404);
+        abort_unless($campaign->phonebook_folder_id || $campaign->customer_segment_id || filled($campaign->audience_tag), 422,
+            'This campaign has no saved audience to recheck.');
+        $page = $request->validate(['issuePage' => 'sometimes|integer|min:1|max:100000'])['issuePage'] ?? 1;
+
+        return $this->preflightResult($campaign, $planner, (int) $page);
+    }
+
+    private function preflightResult(Campaign $campaign, CampaignPreflight $planner, int $issuePage): JsonResponse
+    {
         $audience = $planner->audience($campaign);
         abort_unless($audience, 422, 'This audience is no longer available.');
         $counts = array_fill_keys(['total', 'eligible', 'fallback', 'opted_out', 'duplicate', 'missing_values', 'missing_language', 'missing_destination', 'sender_mismatch', 'template_unavailable', 'outside_window', 'excluded'], 0);
         $rows = [];
-        $issuePage = (int) ($data['issuePage'] ?? 1);
         $issueCount = 0;
         foreach ($planner->decisions($campaign, $audience->orderBy('contacts.id')->lazy(500)) as [$contact, $reason, $template, $fallback]) {
             $counts['total']++;

@@ -14,7 +14,7 @@ class CampaignRecipient extends Model
     use HasFactory, HasUuid;
 
     protected $fillable = [
-        'campaign_id', 'contact_id', 'message_id', 'idempotency_key',
+        'campaign_id', 'contact_id', 'message_id', 'idempotency_key', 'api_connection_id',
         'failure_kind', 'status', 'failure_reason', 'sent_at', 'delivered_at', 'read_at', 'replied_at',
     ];
 

@@ -95,7 +95,7 @@ class MessageRecovery
             $retry = false;
         }
 
-        return ['category' => $category, 'label' => $label, 'hint' => $hint, 'retryable' => $retry,
+        return ['category' => $category, 'label' => $label, 'hint' => $hint, 'retryable' => $retry, 'providerCode' => $code,
             'retryAvailableAt' => $category === 'marketing-limit' ? $availableAt?->toIso8601String() : null];
     }
 

@@ -15,6 +15,8 @@ import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import dayjs, { type Dayjs } from "dayjs";
 import { AppLayout } from "~/components/app-layout/app-layout";
 import { RoleGuard } from "~/components/role-guard/role-guard";
+import { useSearchParams } from "react-router";
+import { CampaignWorkspace } from "~/components/campaigns/campaign-workspace";
 import { CampaignList } from "~/components/campaigns/campaign-list";
 import { CampaignBuilderDialog } from "~/components/campaigns/campaign-builder-dialog";
 import { PaginatedListFooter } from "~/components/common/paginated-list-footer";
@@ -38,8 +40,10 @@ const STATUS_TABS: { label: string; value: Campaign["status"] | "all" }[] = [
 ];
 
 export default function Campaigns() {
-  const { campaigns, campaignsPagination, fetchCampaignsPage, allContacts, addCampaign, apiConnections } =
+  const { campaigns, campaignsPagination, fetchCampaignsPage, allContacts, addCampaign, apiConnections, campaignsRevision } =
     useCrmStore();
+  const [params, setParams] = useSearchParams();
+  const view = params.get("view") === "list" ? "list" : "dashboard";
   const [statusFilter, setStatusFilter] = useState<Campaign["status"] | "all">("all");
   const [channelFilter, setChannelFilter] = useState<ChannelType | "both" | "all">("all");
   const [search, setSearch] = useState("");
@@ -47,6 +51,7 @@ export default function Campaigns() {
   const [customStart, setCustomStart] = useState<Dayjs | null>(null);
   const [customEnd, setCustomEnd] = useState<Dayjs | null>(null);
   const [builderOpen, setBuilderOpen] = useState(false);
+  const [dashboardRevision, setDashboardRevision] = useState(0);
 
   useEffect(() => {
     const timeout = setTimeout(() => setDebouncedSearch(search.trim()), 300);
@@ -73,7 +78,7 @@ export default function Campaigns() {
               Campaigns
             </Typography>
             <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.5 }}>
-              {campaignsPagination.total} broadcast campaigns across WhatsApp and Instagram
+              {view === "dashboard" ? "Track WhatsApp and Instagram broadcast performance." : campaignsPagination.total + " campaigns"}
             </Typography>
           </Stack>
           <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => setBuilderOpen(true)}>
@@ -81,6 +86,16 @@ export default function Campaigns() {
           </Button>
         </Stack>
 
+        <Tabs value={view} aria-label="Campaign views" onChange={(_, value) => setParams(current => {
+          const next = new URLSearchParams(current);
+          if (value === "list") next.set("view", "list");
+          else next.delete("view");
+          return next;
+        })} sx={{ mb: 2 }}>
+          <Tab value="dashboard" label="Dashboard" />
+          <Tab value="list" label="Campaign list" />
+        </Tabs>
+        {view === "dashboard" ? <CampaignWorkspace revision={campaignsRevision + dashboardRevision} /> : <>
         <Tabs
           value={statusFilter}
           onChange={(_, value) => setStatusFilter(value)}
@@ -149,12 +164,16 @@ export default function Campaigns() {
           lastPage={campaignsPagination.lastPage}
           onPageChange={fetchCampaignsPage}
         />
+        </>}
       </Box>
 
       <CampaignBuilderDialog
         open={builderOpen}
         onClose={() => setBuilderOpen(false)}
-        onCreate={addCampaign}
+        onCreate={async (campaign) => {
+          await addCampaign(campaign);
+          setDashboardRevision(value => value + 1);
+        }}
         contacts={allContacts}
         apiConnections={apiConnections}
       />

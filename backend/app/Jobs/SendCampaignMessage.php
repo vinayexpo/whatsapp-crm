@@ -195,7 +195,7 @@ class SendCampaignMessage implements ShouldBeUnique, ShouldQueue
         }
         $text = $template ? $this->renderTemplate($template->body, $variables) : $campaign->message;
 
-        $message = DB::transaction(function () use ($recipient, $conversation, $text, $campaign) {
+        $message = DB::transaction(function () use ($recipient, $conversation, $text, $campaign, $connection) {
             $message = Message::query()->create([
                 'conversation_id' => $conversation->id,
                 'direction' => 'outbound',
@@ -212,7 +212,7 @@ class SendCampaignMessage implements ShouldBeUnique, ShouldQueue
             // actually succeeds. Marking it 'sent' here meant a failed Graph
             // API call still looked "handled" to the pending-status guard
             // above, so a queue retry would just no-op instead of resending.
-            $recipient->update(['message_id' => $message->id]);
+            $recipient->update(['message_id' => $message->id, 'api_connection_id' => $connection->exists ? $connection->id : null]);
 
             return $message;
         });
