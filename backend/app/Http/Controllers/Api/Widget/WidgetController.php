@@ -7,6 +7,7 @@ use App\Events\MessageReceived;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\MessageResource;
 use App\Models\Chatbot;
+use App\Models\Company;
 use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
@@ -19,6 +20,7 @@ use App\Services\Notifications\NotificationDispatchService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Spatie\Permission\Models\Permission;
 
 class WidgetController extends Controller
@@ -33,12 +35,82 @@ class WidgetController extends Controller
             return response()->json(['message' => 'The X-Visitor-Id header is required.'], 422);
         }
 
-        [, $conversation] = $this->resolveContactAndConversation($chatbot, $visitorId);
+        $contact = $this->findContact($chatbot, $visitorId);
 
+        if (! $this->hasProfile($contact)) {
+            return response()->json(['data' => ['requiresProfile' => true]]);
+        }
+
+        $conversation = $this->findConversation($chatbot, $contact)
+            ?? DB::transaction(function () use ($chatbot, $contact) {
+                $this->lockProfileScope($chatbot);
+
+                return $this->resolveConversation($chatbot, $contact);
+            });
+
+        return $this->chatResponse($chatbot, $conversation);
+    }
+
+    public function registerProfile(Request $request): JsonResponse
+    {
+        $chatbot = $this->resolveChatbot($request);
+        $visitorId = $request->header('X-Visitor-Id');
+
+        if (empty($visitorId) || strlen($visitorId) > 255) {
+            return response()->json(['message' => 'A valid X-Visitor-Id header is required.'], 422);
+        }
+
+        $validator = Validator::make($request->only(['name', 'phone']), [
+            'name' => ['required', 'string', 'max:120'],
+            'phone' => ['required', 'string', 'max:32', 'regex:/^\+[0-9 ()-]+$/D'],
+        ], [
+            'phone.regex' => 'Enter a phone number with its country code, such as +91 98765 43210.',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['message' => $validator->errors()->first()], 422);
+        }
+
+        $profile = $validator->validated();
+        $phone = '+'.preg_replace('/\D/', '', $profile['phone']);
+        if (! preg_match('/^\+[1-9][0-9]{7,14}$/D', $phone)) {
+            return response()->json(['message' => 'Enter a valid phone number with its country code.'], 422);
+        }
+
+        $conversation = DB::transaction(function () use ($chatbot, $visitorId, $profile, $phone) {
+            // Serialize widget registrations so parallel requests reuse the same contact and conversation.
+            $this->lockProfileScope($chatbot);
+            $contact = $this->findContact($chatbot, $visitorId);
+
+            if (! $contact) {
+                $contact = new Contact([
+                    'channel' => 'website',
+                    'handle' => $visitorId,
+                    'pipeline_stage_id' => $this->resolvePipelineStageId($chatbot),
+                    'last_interaction_at' => now(),
+                    'notes' => [],
+                    'purchases' => [],
+                ]);
+                $contact->company_id = $chatbot->company_id;
+            }
+
+            if (! $this->hasProfile($contact)) {
+                $contact->fill(['name' => trim($profile['name']), 'phone' => $phone])->save();
+            }
+
+            return $this->resolveConversation($chatbot, $contact);
+        });
+
+        return $this->chatResponse($chatbot, $conversation);
+    }
+
+    private function chatResponse(Chatbot $chatbot, Conversation $conversation): JsonResponse
+    {
         $messages = $conversation->messages()->with('conversation')->orderBy('sent_at')->get();
 
         return response()->json([
             'data' => [
+                'requiresProfile' => false,
                 'welcomeMessage' => $chatbot->welcome_message,
                 'conversationId' => $conversation->uuid,
                 'messages' => MessageResource::collection($messages),
@@ -56,12 +128,20 @@ class WidgetController extends Controller
             return response()->json(['message' => 'The X-Visitor-Id header is required.'], 422);
         }
 
+        $contact = $this->findContact($chatbot, $visitorId);
+        if (! $this->hasProfile($contact)) {
+            return $this->profileRequired();
+        }
+
         $data = $request->validate([
             'text' => ['required', 'string'],
             'buttonLabel' => ['sometimes', 'nullable', 'string'],
         ]);
 
-        [$contact, $conversation] = $this->resolveContactAndConversation($chatbot, $visitorId);
+        $conversation = $this->findConversation($chatbot, $contact);
+        if (! $conversation) {
+            return response()->json(['message' => 'Open the chat before sending a message.'], 409);
+        }
 
         // A button click submits its id as `text` (so ChatMenuFlowEngine can match
         // it) alongside the human-readable `buttonLabel`. Store the label as the
@@ -159,20 +239,12 @@ class WidgetController extends Controller
             return response()->json(['message' => 'The X-Visitor-Id header is required.'], 422);
         }
 
-        $contact = Contact::withoutGlobalScope(CompanyScope::class)
-            ->where('company_id', $chatbot->company_id)
-            ->where('channel', 'website')
-            ->where('handle', $visitorId)
-            ->first();
+        $contact = $this->findContact($chatbot, $visitorId);
+        if (! $this->hasProfile($contact)) {
+            return $this->profileRequired();
+        }
 
-        $conversation = $contact
-            ? Conversation::withoutGlobalScope(CompanyScope::class)
-                ->where('company_id', $chatbot->company_id)
-                ->where('contact_id', $contact->id)
-                ->where('chatbot_id', $chatbot->id)
-                ->first()
-            : null;
-
+        $conversation = $this->findConversation($chatbot, $contact);
         if (! $conversation) {
             return response()->json(['message' => 'No conversation found for this visitor.'], 404);
         }
@@ -185,7 +257,7 @@ class WidgetController extends Controller
 
         if (! empty($data['since'])) {
             $since = $data['since'];
-            $sinceMessage = Message::query()->where('uuid', $since)->first();
+            $sinceMessage = $conversation->messages()->where('uuid', $since)->first();
 
             if ($sinceMessage) {
                 $query->where('id', '>', $sinceMessage->id);
@@ -204,58 +276,67 @@ class WidgetController extends Controller
         return $request->attributes->get('chatbot');
     }
 
-    /**
-     * @return array{0: Contact, 1: Conversation}
-     */
-    private function resolveContactAndConversation(Chatbot $chatbot, string $visitorId): array
+    private function findContact(Chatbot $chatbot, string $visitorId): ?Contact
     {
-        return DB::transaction(function () use ($chatbot, $visitorId) {
-            $pipelineStageId = $this->resolvePipelineStageId($chatbot);
+        return Contact::withoutGlobalScope(CompanyScope::class)
+            ->where('company_id', $chatbot->company_id)
+            ->where('channel', 'website')
+            ->where('handle', $visitorId)
+            ->first();
+    }
 
-            // company_id is deliberately not mass-assignable on Contact/Conversation
-            // (BelongsToCompany normally fills it from the authenticated user). The
-            // widget flow has no authenticated user, so it must be set explicitly
-            // here rather than relying on firstOrCreate()'s array-based mass
-            // assignment, which would silently drop it.
-            $contact = Contact::withoutGlobalScope(CompanyScope::class)
-                ->where('company_id', $chatbot->company_id)
-                ->where('channel', 'website')
-                ->where('handle', $visitorId)
-                ->first();
+    private function hasProfile(?Contact $contact): bool
+    {
+        return filled($contact?->name) && filled($contact?->phone);
+    }
 
-            if (! $contact) {
-                $contact = new Contact([
-                    'name' => 'Website Visitor',
-                    'channel' => 'website',
-                    'handle' => $visitorId,
-                    'pipeline_stage_id' => $pipelineStageId,
-                    'last_interaction_at' => now(),
-                    'notes' => [],
-                    'purchases' => [],
-                ]);
-                $contact->company_id = $chatbot->company_id;
-                $contact->save();
-            }
+    private function profileRequired(): JsonResponse
+    {
+        return response()->json(['message' => 'Enter your name and phone number to start the chat.'], 409);
+    }
 
-            $conversation = Conversation::withoutGlobalScope(CompanyScope::class)
-                ->where('contact_id', $contact->id)
-                ->where('chatbot_id', $chatbot->id)
-                ->first();
+    private function lockProfileScope(Chatbot $chatbot): void
+    {
+        if ($chatbot->company_id === null) {
+            Chatbot::withoutGlobalScope(CompanyScope::class)
+                ->whereNull('company_id')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->firstOrFail();
 
-            if (! $conversation) {
-                $conversation = new Conversation([
-                    'contact_id' => $contact->id,
-                    'chatbot_id' => $chatbot->id,
-                    'channel' => 'website',
-                    'status' => 'open',
-                    'unread_count' => 0,
-                ]);
-                $conversation->company_id = $chatbot->company_id;
-                $conversation->save();
-            }
+            return;
+        }
 
-            return [$contact, $conversation];
-        });
+        Company::query()->whereKey($chatbot->company_id)->lockForUpdate()->firstOrFail();
+    }
+
+    private function findConversation(Chatbot $chatbot, Contact $contact): ?Conversation
+    {
+        return Conversation::withoutGlobalScope(CompanyScope::class)
+            ->where('company_id', $chatbot->company_id)
+            ->where('contact_id', $contact->id)
+            ->where('chatbot_id', $chatbot->id)
+            ->first();
+    }
+
+    private function resolveConversation(Chatbot $chatbot, Contact $contact): Conversation
+    {
+        $conversation = $this->findConversation($chatbot, $contact);
+        if ($conversation) {
+            return $conversation;
+        }
+
+        $conversation = new Conversation([
+            'contact_id' => $contact->id,
+            'chatbot_id' => $chatbot->id,
+            'channel' => 'website',
+            'status' => 'open',
+            'unread_count' => 0,
+        ]);
+        $conversation->company_id = $chatbot->company_id;
+        $conversation->save();
+
+        return $conversation;
     }
 
     private function resolvePipelineStageId(Chatbot $chatbot): string

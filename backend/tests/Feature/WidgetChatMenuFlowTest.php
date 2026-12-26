@@ -27,6 +27,11 @@ it('starts a chat menu flow and returns its buttons when the widget message matc
         'trigger_keyword' => 'services',
     ]);
 
+    $this->postJson('/api/widget/profile', ['name' => 'Asha', 'phone' => '+919876543210'], [
+        'X-Widget-Key' => $chatbot->widget_key,
+        'X-Visitor-Id' => 'widget-flow-visitor',
+    ])->assertOk();
+
     $response = $this->postJson('/api/widget/messages', ['text' => 'services'], [
         'X-Widget-Key' => $chatbot->widget_key,
         'X-Visitor-Id' => 'widget-flow-visitor',
@@ -45,6 +50,11 @@ it('advances the flow when the widget submits a button id as plain text', functi
         'status' => 'active',
         'trigger_keyword' => 'services',
     ]);
+
+    $this->postJson('/api/widget/profile', ['name' => 'Asha', 'phone' => '+919876543210'], [
+        'X-Widget-Key' => $chatbot->widget_key,
+        'X-Visitor-Id' => 'widget-flow-visitor-2',
+    ])->assertOk();
 
     $this->postJson('/api/widget/messages', ['text' => 'services'], [
         'X-Widget-Key' => $chatbot->widget_key,
@@ -77,6 +87,11 @@ it('stores the button label as the visible text instead of the raw button id whe
         'status' => 'active',
         'trigger_keyword' => 'services',
     ]);
+
+    $this->postJson('/api/widget/profile', ['name' => 'Asha', 'phone' => '+919876543210'], [
+        'X-Widget-Key' => $chatbot->widget_key,
+        'X-Visitor-Id' => 'widget-flow-visitor-3',
+    ])->assertOk();
 
     $this->postJson('/api/widget/messages', ['text' => 'services'], [
         'X-Widget-Key' => $chatbot->widget_key,

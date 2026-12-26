@@ -89,13 +89,33 @@ it('sets permissive CORS headers on widget responses', function () {
     $response->assertHeader('Access-Control-Allow-Origin', 'https://third-party.example.com');
 });
 
-it('bootstraps a new visitor with a welcome message and creates a contact + conversation', function () {
+it('requires a name and phone before the visitor has a conversation', function () {
+    $chatbot = createChatbot();
+    $headers = [
+        'X-Widget-Key' => $chatbot->widget_key,
+        'X-Visitor-Id' => 'visitor-new',
+        'Origin' => 'https://store.example.com',
+    ];
+
+    $this->getJson('/api/widget/bootstrap', $headers)->assertOk()
+        ->assertExactJson(['data' => ['requiresProfile' => true]]);
+    $this->postJson('/api/widget/messages', ['text' => 'Hello'], $headers)->assertConflict();
+    $this->postJson('/api/widget/profile', ['name' => 'Asha', 'phone' => '98765abc'], $headers)
+        ->assertUnprocessable()
+        ->assertHeader('Access-Control-Allow-Origin', 'https://store.example.com');
+    $this->postJson('/api/widget/profile', ['phone' => '+919876543210'], $headers)->assertUnprocessable();
+    $this->assertDatabaseMissing('contacts', ['handle' => 'visitor-new']);
+    $this->assertDatabaseCount('conversations', 0);
+});
+
+it('saves visitor details in the company contacts and resumes the same conversation', function () {
     $chatbot = createChatbot(['welcome_message' => 'Welcome!']);
 
-    $response = $this->getJson('/api/widget/bootstrap', [
+    $headers = [
         'X-Widget-Key' => $chatbot->widget_key,
         'X-Visitor-Id' => 'visitor-abc',
-    ]);
+    ];
+    $response = $this->postJson('/api/widget/profile', ['name' => 'Asha Rao', 'phone' => '+91 98765-43210'], $headers);
 
     $response->assertOk()
         ->assertJsonPath('data.welcomeMessage', 'Welcome!');
@@ -104,14 +124,56 @@ it('bootstraps a new visitor with a welcome message and creates a contact + conv
 
     $contact = Contact::query()->where('handle', 'visitor-abc')->where('channel', 'website')->first();
     expect($contact)->not->toBeNull();
-    expect($contact->company_id)->toBe($chatbot->company_id);
+    expect($contact->company_id)->toBe($chatbot->company_id)
+        ->and($contact->name)->toBe('Asha Rao')
+        ->and($contact->phone)->toBe('+919876543210')
+        ->and($contact->marketing_consented_at)->toBeNull();
 
     $conversation = Conversation::query()->where('contact_id', $contact->id)->where('chatbot_id', $chatbot->id)->first();
     expect($conversation)->not->toBeNull();
     expect($conversation->channel)->toBe('website');
+
+    $this->postJson('/api/widget/messages', ['text' => 'Hello'], $headers)->assertCreated();
+    $this->getJson('/api/widget/bootstrap', $headers)->assertOk()
+        ->assertJsonPath('data.requiresProfile', false)
+        ->assertJsonPath('data.conversationId', $conversation->uuid)
+        ->assertJsonPath('data.messages.0.text', 'Hello');
+    $this->postJson('/api/widget/profile', ['name' => 'Second name', 'phone' => '+14155552671'], $headers)
+        ->assertOk()
+        ->assertJsonPath('data.conversationId', $conversation->uuid);
+    expect($contact->fresh()->name)->toBe('Asha Rao');
+    $this->assertDatabaseCount('conversations', 1);
+
+    $headers['X-Widget-Key'] = createChatbot()->widget_key;
+    $this->getJson('/api/widget/bootstrap', $headers)->assertOk()
+        ->assertExactJson(['data' => ['requiresProfile' => true]]);
 });
 
-it('bootstraps a new visitor even when the default new-lead stage is missing', function () {
+it('updates a legacy visitor without replacing their conversation', function () {
+    $chatbot = createChatbot(['company_id' => null]);
+    $contact = Contact::factory()->create([
+        'name' => 'Website Visitor',
+        'phone' => null,
+        'channel' => 'website',
+        'handle' => 'visitor-legacy',
+    ]);
+    $conversation = Conversation::factory()->create([
+        'contact_id' => $contact->id,
+        'chatbot_id' => $chatbot->id,
+        'channel' => 'website',
+    ]);
+    $headers = ['X-Widget-Key' => $chatbot->widget_key, 'X-Visitor-Id' => 'visitor-legacy'];
+
+    $this->getJson('/api/widget/bootstrap', $headers)->assertOk()
+        ->assertJsonPath('data.requiresProfile', true);
+    $this->postJson('/api/widget/profile', ['name' => 'Asha Rao', 'phone' => '+919876543210'], $headers)
+        ->assertOk()
+        ->assertJsonPath('data.conversationId', $conversation->uuid);
+    expect($contact->fresh()->name)->toBe('Asha Rao');
+    $this->assertDatabaseCount('conversations', 1);
+});
+
+it('registers a new visitor even when the default new-lead stage is missing', function () {
     $company = Company::factory()->create();
     PipelineStage::query()->where('id', 'new-lead')->delete();
     PipelineStage::query()->create([
@@ -127,7 +189,7 @@ it('bootstraps a new visitor even when the default new-lead stage is missing', f
         'welcome_message' => 'Welcome!',
     ]);
 
-    $response = $this->getJson('/api/widget/bootstrap', [
+    $response = $this->postJson('/api/widget/profile', ['name' => 'Asha', 'phone' => '+919876543210'], [
         'X-Widget-Key' => $chatbot->widget_key,
         'X-Visitor-Id' => 'visitor-stage-fallback',
     ]);
@@ -155,6 +217,11 @@ it('requires the X-Visitor-Id header on bootstrap', function () {
 it('sends a message and receives a fake reply in tests', function () {
     $chatbot = createChatbot();
 
+    $this->postJson('/api/widget/profile', ['name' => 'Asha', 'phone' => '+919876543210'], [
+        'X-Widget-Key' => $chatbot->widget_key,
+        'X-Visitor-Id' => 'visitor-xyz',
+    ])->assertOk();
+
     $response = $this->postJson('/api/widget/messages', ['text' => 'Hello there'], [
         'X-Widget-Key' => $chatbot->widget_key,
         'X-Visitor-Id' => 'visitor-xyz',
@@ -168,6 +235,11 @@ it('sends a message and receives a fake reply in tests', function () {
 
 it('persists both the inbound visitor message and the outbound bot reply', function () {
     $chatbot = createChatbot();
+
+    $this->postJson('/api/widget/profile', ['name' => 'Asha', 'phone' => '+919876543210'], [
+        'X-Widget-Key' => $chatbot->widget_key,
+        'X-Visitor-Id' => 'visitor-xyz',
+    ])->assertOk();
 
     $this->postJson('/api/widget/messages', ['text' => 'Hello there'], [
         'X-Widget-Key' => $chatbot->widget_key,
@@ -185,6 +257,11 @@ it('persists both the inbound visitor message and the outbound bot reply', funct
 
 it('reuses the same conversation for the same visitor id across requests', function () {
     $chatbot = createChatbot();
+
+    $this->postJson('/api/widget/profile', ['name' => 'Asha', 'phone' => '+919876543210'], [
+        'X-Widget-Key' => $chatbot->widget_key,
+        'X-Visitor-Id' => 'visitor-dedupe',
+    ])->assertOk();
 
     $this->postJson('/api/widget/messages', ['text' => 'First message'], [
         'X-Widget-Key' => $chatbot->widget_key,
@@ -206,6 +283,11 @@ it('reuses the same conversation for the same visitor id across requests', funct
 it('validates the message text is required', function () {
     $chatbot = createChatbot();
 
+    $this->postJson('/api/widget/profile', ['name' => 'Asha', 'phone' => '+919876543210'], [
+        'X-Widget-Key' => $chatbot->widget_key,
+        'X-Visitor-Id' => 'visitor-xyz',
+    ])->assertOk();
+
     $this->postJson('/api/widget/messages', [], [
         'X-Widget-Key' => $chatbot->widget_key,
         'X-Visitor-Id' => 'visitor-xyz',
@@ -214,6 +296,11 @@ it('validates the message text is required', function () {
 
 it('polls for new messages since a given message id', function () {
     $chatbot = createChatbot();
+
+    $this->postJson('/api/widget/profile', ['name' => 'Asha', 'phone' => '+919876543210'], [
+        'X-Widget-Key' => $chatbot->widget_key,
+        'X-Visitor-Id' => 'visitor-poll',
+    ])->assertOk();
 
     $first = $this->postJson('/api/widget/messages', ['text' => 'Hi'], [
         'X-Widget-Key' => $chatbot->widget_key,
@@ -236,13 +323,13 @@ it('polls for new messages since a given message id', function () {
     expect($response->json('data'))->toHaveCount(2);
 });
 
-it('404s polling for messages when the visitor has no conversation yet', function () {
+it('blocks polling for messages when the visitor has no profile yet', function () {
     $chatbot = createChatbot();
 
     $this->getJson('/api/widget/messages', [
         'X-Widget-Key' => $chatbot->widget_key,
         'X-Visitor-Id' => 'never-messaged',
-    ])->assertNotFound();
+    ])->assertConflict();
 });
 
 it('rate limits widget requests per widget key', function () {
@@ -280,6 +367,11 @@ it('notifies chatbot managers when the widget reply is a handoff to a human', fu
         };
     });
 
+    $this->postJson('/api/widget/profile', ['name' => 'Asha', 'phone' => '+919876543210'], [
+        'X-Widget-Key' => $chatbot->widget_key,
+        'X-Visitor-Id' => 'visitor-handoff',
+    ])->assertOk();
+
     $this->postJson('/api/widget/messages', ['text' => 'Something obscure'], [
         'X-Widget-Key' => $chatbot->widget_key,
         'X-Visitor-Id' => 'visitor-handoff',
@@ -293,6 +385,11 @@ it('notifies chatbot managers when the widget reply is a handoff to a human', fu
 
 it('shows a website conversation created by the widget in the authenticated inbox', function () {
     $chatbot = createChatbot();
+
+    $this->postJson('/api/widget/profile', ['name' => 'Asha', 'phone' => '+919876543210'], [
+        'X-Widget-Key' => $chatbot->widget_key,
+        'X-Visitor-Id' => 'visitor-inbox',
+    ])->assertOk();
 
     $this->postJson('/api/widget/messages', ['text' => 'Hello'], [
         'X-Widget-Key' => $chatbot->widget_key,
@@ -333,6 +430,11 @@ it('accepts structured ai replies for widget messages', function () {
     ]);
     $aiSetting->company_id = $chatbot->company_id;
     $aiSetting->save();
+
+    $this->postJson('/api/widget/profile', ['name' => 'Asha', 'phone' => '+919876543210'], [
+        'X-Widget-Key' => $chatbot->widget_key,
+        'X-Visitor-Id' => 'visitor-structured-reply',
+    ])->assertOk();
 
     $response = $this->postJson('/api/widget/messages', ['text' => 'What are your hours?'], [
         'X-Widget-Key' => $chatbot->widget_key,

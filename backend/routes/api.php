@@ -109,6 +109,7 @@ Route::prefix('webhooks')->group(function () {
 // and the catch-all OPTIONS route below, scoped only to this prefix.
 Route::prefix('widget')->middleware(['throttle:widget', EnsureValidWidgetKey::class])->group(function () {
     Route::get('/bootstrap', [WidgetController::class, 'bootstrap']);
+    Route::post('/profile', [WidgetController::class, 'registerProfile']);
     Route::post('/messages', [WidgetController::class, 'sendMessage']);
     Route::get('/messages', [WidgetController::class, 'messages']);
     Route::options('/{any}', fn () => response()->noContent())->where('any', '.*');
