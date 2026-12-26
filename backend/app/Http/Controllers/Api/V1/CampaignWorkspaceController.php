@@ -44,11 +44,12 @@ class CampaignWorkspaceController extends Controller
                 ->orWhereHas('recipients', fn ($recipient) => $recipient->where('api_connection_id', $sender->id))));
         $choices = (clone $base)
             ->when(! empty($data['campaignSearch']), fn ($query) => $query->where('campaigns.name', 'like', '%'.$data['campaignSearch'].'%'))
-            ->latest('campaigns.created_at')->limit(40)->get(['campaigns.uuid as id', 'campaigns.name']);
+            ->latest('campaigns.created_at')->limit(40)->get(['campaigns.uuid', 'campaigns.name'])
+            ->map(fn (Campaign $row) => ['id' => $row->uuid, 'name' => $row->name]);
         if (! empty($data['campaign']) && ! $choices->contains('id', $data['campaign'])) {
-            $option = (clone $base)->where('campaigns.uuid', $data['campaign'])->first(['campaigns.uuid as id', 'campaigns.name']);
+            $option = (clone $base)->where('campaigns.uuid', $data['campaign'])->first(['campaigns.uuid', 'campaigns.name']);
             if ($option) {
-                $choices->prepend($option);
+                $choices->prepend(['id' => $option->uuid, 'name' => $option->name]);
             }
         }
         $base->when(! empty($data['campaign']), fn ($query) => $query->where('campaigns.uuid', $data['campaign']));
@@ -78,7 +79,10 @@ class CampaignWorkspaceController extends Controller
         return response()->json(['data' => [
             'totals' => ['campaigns' => (int) $totals->campaigns, ...$this->numbers($totals)],
             'trend' => $trend, 'choices' => $choices, 'compared' => $compared,
-            'senders' => ApiConnection::where('company_id', $company)->whereIn('channel', ['whatsapp', 'instagram'])->orderBy('label')->get(['uuid as id', 'label', 'identifier']),
+            'senders' => ApiConnection::where('company_id', $company)->whereIn('channel', ['whatsapp', 'instagram'])->orderBy('label')
+                ->get(['uuid', 'label', 'identifier'])->map(fn (ApiConnection $row) => [
+                    'id' => $row->uuid, 'label' => $row->label, 'identifier' => $row->identifier,
+                ]),
             'campaigns' => $page->getCollection()->map(function (Campaign $row) use ($recorded) {
                 $configured = $row->whatsappTemplate?->apiConnection;
                 if ($configured?->company_id !== $row->company_id) {

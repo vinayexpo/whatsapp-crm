@@ -119,7 +119,7 @@ export function CampaignWorkspace({ revision }: { revision: number }) {
             </TextField>
             <Autocomplete size="small" options={data?.choices ?? []} filterOptions={options => options}
               value={data?.choices.find(item => item.id === campaign) ?? null}
-              getOptionLabel={item => item.name} isOptionEqualToValue={(a, b) => a.id === b.id}
+              getOptionKey={item => item.id} getOptionLabel={item => item.name} isOptionEqualToValue={(a, b) => a.id === b.id}
               onInputChange={(_, value, reason) => { if (reason === "input" || reason === "clear") setCampaignInput(value); }}
               onChange={(_, item) => {
                 setCampaignInput("");
@@ -130,7 +130,7 @@ export function CampaignWorkspace({ revision }: { revision: number }) {
           <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
             <Typography variant="caption" color="text.secondary">
               Dates group broadcasts by when they were created. Each shows its latest available results.
-              {sender && " This view includes campaigns configured for or recorded against the selected sender. Totals include the full campaign."}
+              {Boolean(sender) && " This view includes campaigns configured for or recorded against the selected sender. Totals include the full campaign."}
             </Typography>
             <Button size="small" disabled={busy || !dateValid} onClick={() => setRefresh(value => value + 1)}>Refresh</Button>
           </Stack>

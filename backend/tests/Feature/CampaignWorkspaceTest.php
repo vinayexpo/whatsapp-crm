@@ -40,8 +40,15 @@ it('keeps campaign cohorts, sender filtering and comparison on the same recipien
         ->assertJsonCount(1, 'data.campaigns')->assertJsonPath('data.campaigns.0.id', $first->uuid)
         ->assertJsonCount(1, 'data.compared')->assertJsonPath('data.compared.0.id', $second->uuid);
     $this->getJson($route.'&sender='.$sender->uuid)->assertOk()
+        ->assertJsonFragment(['id' => $sender->uuid, 'label' => $sender->label, 'identifier' => $sender->identifier])
         ->assertJsonPath('data.totals.campaigns', 1)->assertJsonPath('data.totals.audience', 2)
         ->assertJsonPath('data.totals.delivered', 1);
+    $this->getJson($route.'&campaignSearch='.urlencode($second->name).'&campaign='.$first->uuid)
+        ->assertOk()->assertJsonCount(2, 'data.choices')
+        ->assertJsonPath('data.choices.0.id', $first->uuid)->assertJsonPath('data.choices.1.id', $second->uuid)
+        ->assertJsonPath('data.totals.campaigns', 1)->assertJsonPath('data.totals.audience', 2)
+        ->assertJsonCount(1, 'data.trend')->assertJsonCount(1, 'data.campaigns')
+        ->assertJsonPath('data.campaigns.0.id', $first->uuid);
 });
 
 it('scopes failed detail and recovery to the chosen campaign and workspace', function () {
